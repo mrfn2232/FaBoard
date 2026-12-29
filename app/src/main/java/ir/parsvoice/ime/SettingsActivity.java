@@ -24,6 +24,19 @@ public final class SettingsActivity extends Activity {
         }
         Ui.add(page,Ui.button(this,"← بازگشت",p.action,p.ink,this::finish),43,0);
         Ui.add(page,Ui.text(this,"تنظیمات FaBoard",27,p.ink,true),-2,20);
+        Ui.add(page,Ui.text(this,"انتخاب کیبورد",18,p.accent,true),-2,16);
+        Ui.add(page,Ui.text(this,"بین کیبورد FaBoard و حالت «سبک سامسونگ» یکی را انتخاب کن. «سبک سامسونگ» یک پیاده‌سازی مستقل داخل خود FaBoard است: چیدمان، نوار ابزار بالا، کلیدهای گرد و رنگ‌بندی تخت شبیه One UI. همه امکانات FaBoard (تایپ صوتی آفلاین، تایپ کشیدنی، یادگیری، پیشنهاد ایمیل و بنر رمز) در هر دو حالت کار می‌کنند.",14,p.muted,false),-2,8);
+        LinearLayout styles=Ui.row(this);String[] styleLabels={"کیبورد FaBoard","سبک سامسونگ"};String[] styleValues={KeyboardPrefs.STYLE_FABOARD,KeyboardPrefs.STYLE_SAMSUNG};
+        for(int i=0;i<styleValues.length;i++){
+            final String value=styleValues[i];boolean selected=KeyboardPrefs.style(this).equals(value);
+            TextView b=Ui.button(this,(selected?"✓ ":"")+styleLabels[i],selected?p.accent:p.action,selected?p.accentText:p.ink,()->{prefs.edit().putString("kb_style",value).apply();render();});
+            Ui.weight(styles,b,1,48,3);
+        }
+        Ui.add(page,styles,-2,8);
+        Ui.add(page,Ui.text(this,"نکته: کیبورد واقعی سامسونگ برنامه‌ای جداست و داخل FaBoard اجرا نمی‌شود. اگر آن را می‌خواهی، از تنظیمات گوشی Samsung Keyboard را فعال کن؛ برای آن حالت، بنر رمز زیر همین کیبورد در MySMS نشان داده می‌شود.",13,p.muted,false),-2,8);
+        Ui.add(page,Ui.text(this,"حافظهٔ ایمیل",18,p.accent,true),-2,18);
+        Ui.add(page,Ui.text(this,"هر ایمیلی که یک بار تایپ کنی ذخیره می‌شود. بعداً با تایپ پیشوند یا حروف اول، مثلاً m.r، بقیهٔ آدرس در نوار پیشنهاد کامل می‌شود. ایمیل‌های قبلی را هم می‌توانی دستی وارد کنی یا از فایل متنی بیاوری.",14,p.muted,false),-2,6);
+        Ui.add(page,Ui.button(this,"ایمیل‌های ذخیره‌شده، افزودن دستی و ورود از فایل",p.accent,p.accentText,()->startActivity(new android.content.Intent(this,EmailActivity.class))),50,12);
         Ui.add(page,Ui.button(this,"دیکشنری شخصی و یادگیری از نوشته‌ها",p.accent,p.accentText,()->startActivity(new android.content.Intent(this,DictionaryActivity.class))),50,12);
         toggle("یادگیری شخصی از تایپ‌های جدید (آفلاین)","learn",true);
         Ui.add(page,Ui.text(this,"ظاهر و چیدمان",18,p.accent,true),-2,20);

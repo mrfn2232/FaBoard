@@ -27,11 +27,12 @@ final class GestureBoard extends FrameLayout {
             this.label=label;this.value=value;this.weight=weight;this.letter=letter;this.action=action;this.accent=accent;alternatives=alts;
         }
     }
+    static int radius(Context c){return KeyboardPrefs.samsung(c)?11:9;}
     private static final class Tile extends FrameLayout {
         final Key key; final KeyboardPrefs.Palette palette; final TextView label; private boolean micActive,micFinishing;
         Tile(Context c,Key k,KeyboardPrefs.Palette p,int size,boolean hints){
             super(c);key=k;palette=p;
-            setBackground(Ui.bg(k.accent?p.accent:k.action?p.action:p.key,9,c));setClickable(true);setFocusable(true);
+            setBackground(Ui.bg(k.accent?p.accent:k.action?p.action:p.key,radius(c),c));setClickable(true);setFocusable(true);
             setContentDescription("#MIC".equals(k.value)?"تایپ صوتی آفلاین":"#SPACE".equals(k.value)?"فاصله":"#DEL".equals(k.value)?"حذف":"#ENTER".equals(k.value)?"ورود":"#LANG".equals(k.value)?"تغییر زبان":"#ZWNJ".equals(k.value)?"نیم‌فاصله":"#NUMPAD".equals(k.value)?"صفحهٔ عددی":"#SYMBOLS_ONLY".equals(k.value)?"علائم":k.label);
             label=Ui.text(c,k.label,size,k.accent?p.accentText:p.ink,k.action);label.setGravity(Gravity.CENTER);label.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -51,7 +52,7 @@ final class GestureBoard extends FrameLayout {
         void highlight(boolean on){
             int color=on?palette.pressed:micActive?palette.error:micFinishing?palette.pressed:key.accent?palette.accent:key.action?palette.action:palette.key;
             if(getBackground() instanceof GradientDrawable)((GradientDrawable)getBackground()).setColor(color);
-            else setBackground(Ui.bg(color,9,getContext()));
+            else setBackground(Ui.bg(color,radius(getContext()),getContext()));
         }
         void shift(boolean upper,boolean locked){
             if(key.letter){key.value=upper?key.value.toUpperCase(Locale.ROOT):key.value.toLowerCase(Locale.ROOT);key.label=key.value;label.setText(key.label);setContentDescription(key.label);}
@@ -93,7 +94,7 @@ final class GestureBoard extends FrameLayout {
         for(Key k:row){
             Tile v=new Tile(getContext(),k,palette,k.action?Math.min(font,18):font,hints);
             v.setOnClickListener(w->{listener.feedback(v);listener.tap(k);});v.setOnLongClickListener(w->{listener.feedback(v);if(needsPopup(k))openPopup(v,false);else listener.longPress(k);return true;});
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,Ui.dp(getContext(),height),k.weight);lp.setMargins(Ui.dp(getContext(),2),Ui.dp(getContext(),2),Ui.dp(getContext(),2),Ui.dp(getContext(),2));line.addView(v,lp);tiles.add(v);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,Ui.dp(getContext(),height),k.weight);int gap=Ui.dp(getContext(),KeyboardPrefs.samsung(getContext())?3:2);lp.setMargins(gap,gap,gap,gap);line.addView(v,lp);tiles.add(v);
         }
         rows.addView(line,new LinearLayout.LayoutParams(-1,-2));
     }
@@ -148,7 +149,7 @@ final class GestureBoard extends FrameLayout {
         for(int i=0;i<popupValues.length;i++){
             final int index=i;String v=popupValues[i];String shown=mark(v)?"◌"+v:v;
             TextView t=Ui.text(c,shown,25,palette.ink,false);t.setGravity(Gravity.CENTER);t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);t.setContentDescription(name(v));t.setClickable(true);t.setFocusable(true);
-            t.setBackground(Ui.bg(palette.key,8,c));t.setOnClickListener(w->choosePopup(index));popupCells.add(t);
+            t.setBackground(Ui.bg(palette.key,radius(c)-1,c));t.setOnClickListener(w->choosePopup(index));popupCells.add(t);
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.max(1,popupGrid.cellW-2*inset),Math.max(1,popupGrid.cellH-2*inset));
             lp.leftMargin=popupGrid.cellLeft(i)+inset;lp.topMargin=popupGrid.cellTop(i)+inset;panel.addView(t,lp);
         }
@@ -165,11 +166,11 @@ final class GestureBoard extends FrameLayout {
     private void selectPopup(int index){
         if(index==popupSelected)return;
         if(popupSelected>=0&&popupSelected<popupCells.size()){
-            TextView old=popupCells.get(popupSelected);old.setBackground(Ui.bg(palette.key,8,getContext()));old.setTextColor(palette.ink);
+            TextView old=popupCells.get(popupSelected);old.setBackground(Ui.bg(palette.key,radius(getContext())-1,getContext()));old.setTextColor(palette.ink);
         }
         popupSelected=index;
         if(index>=0&&index<popupCells.size()){
-            popupEntered=true;TextView next=popupCells.get(index);next.setBackground(Ui.bg(palette.accent,8,getContext()));next.setTextColor(palette.accentText);
+            popupEntered=true;TextView next=popupCells.get(index);next.setBackground(Ui.bg(palette.accent,radius(getContext())-1,getContext()));next.setTextColor(palette.accentText);
         }
     }
     private void choosePopup(int index){

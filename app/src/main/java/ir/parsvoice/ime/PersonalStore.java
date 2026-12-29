@@ -18,9 +18,11 @@ final class PersonalStore {
     private LearningModel learning;
     private boolean changed;
     private final ShortcutBook shortcuts=new ShortcutBook();
+    private final EmailBook emails;
     private PersonalStore(Context c){
         prefs=c.getSharedPreferences("faboard_personal",Context.MODE_PRIVATE);
         learning=LearningModel.decode(prefs.getString("counts",""));
+        emails=EmailBook.decode(prefs.getString("emails",""));
         try{
             JSONArray a=new JSONArray(prefs.getString("shortcuts","[]"));
             for(int i=0;i<a.length()&&i<300;i++){
@@ -55,6 +57,13 @@ final class PersonalStore {
     synchronized void undo(LearningModel.Event event){if(event!=null){learning.undo(event);dirty();}}
     synchronized int learnText(String text){int n=learning.learnText(text,3000);if(n>0){dirty();flush();}return n;}
     synchronized void clearLearning(){learning=new LearningModel();changed=true;flush();}
+    // Email suggestions: learned locally from typing and/or imported by hand.
+    synchronized List<String> emailSuggestions(String token,boolean emailField,int limit){return emails.suggest(token,emailField,limit);}
+    synchronized boolean learnEmail(String raw){boolean ok=emails.learn(raw);if(ok)dirty();return ok;}
+    synchronized List<String> emailList(){return emails.list();}
+    synchronized int importEmails(String text){int added=emails.importText(text);dirty();flush();return added;}
+    synchronized boolean removeEmail(String raw){boolean ok=emails.remove(raw);if(ok){dirty();flush();}return ok;}
+    synchronized void clearEmails(){emails.clear();dirty();flush();}
     private void dirty(){changed=true;handler.removeCallbacks(saveTask);handler.postDelayed(saveTask,850);}
-    synchronized void flush(){handler.removeCallbacks(saveTask);if(changed){changed=false;prefs.edit().putString("counts",learning.encode()).apply();}}
+    synchronized void flush(){handler.removeCallbacks(saveTask);if(changed){changed=false;prefs.edit().putString("counts",learning.encode()).putString("emails",emails.encode()).apply();}}
 }

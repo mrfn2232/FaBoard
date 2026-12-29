@@ -49,6 +49,21 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private volatile int typedRevision;
     private long predictionRequest;
     private String pendingWord="",pendingOriginal="",hintStatus="",manualTail="";
+    private boolean emailField;
+    private LinearLayout otpBar;
+    private String otpCode="",lastClipOtpText="";
+    private TextView samsungMic;
+    private final Runnable clipWatch=new Runnable(){public void run(){
+        if(isInputViewShown()&&!recording&&!finishing){scanClipboardForOtp();main.postDelayed(this,1800);}
+    }};
+    private final BroadcastReceiver otpReceiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            if(intent==null||!"ir.parsvoice.ime.action.OTP".equals(intent.getAction()))return;
+            if(Build.VERSION.SDK_INT>=34){String from=getSentFromPackage();if(from!=null&&!"com.miss.ga".equals(from))return;}
+            String code=OtpText.extract(intent.getStringExtra("code"));if(code==null)return;
+            main.post(()->{if(!password&&!numeric)showOtp(code);});
+        }
+    };
     private List<String> manualContext=Collections.emptyList();
     private List<String> pendingChoices=Collections.emptyList();
     private List<String> pendingContext=Collections.emptyList();
@@ -65,6 +80,11 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         dictationAudio=new DictationAudio(this,main,()->{if(recording)finishRecording();});
         english=KeyboardPrefs.of(this).getBoolean("english",false);
         KeyboardPrefs.of(this).registerOnSharedPreferenceChangeListener(prefListener);
+        try{
+            IntentFilter otpFilter=new IntentFilter("ir.parsvoice.ime.action.OTP");
+            if(Build.VERSION.SDK_INT>=33)registerReceiver(otpReceiver,otpFilter,Context.RECEIVER_EXPORTED);
+            else registerReceiver(otpReceiver,otpFilter);
+        }catch(RuntimeException ignored){}
         lexWorker=Executors.newSingleThreadExecutor();
         lexWorker.execute(()->{
             try{faLex=new Lexicon(getAssets().open("lexicon-fa.tsv.gz"));}catch(Exception ignored){}
@@ -87,13 +107,15 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private Lexicon lex(){return english?enLex:faLex;}
     private void rebuild(){
         if(outer==null)return;
-        altOpen=false;p=KeyboardPrefs.palette(this);outer.removeAllViews();outer.setBackgroundColor(p.canvas);
+        altOpen=false;samsungMic=null;p=KeyboardPrefs.samsung(this)?KeyboardPrefs.samsungPalette(this):KeyboardPrefs.palette(this);outer.removeAllViews();outer.setBackgroundColor(p.canvas);
         root=Ui.column(this);root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);root.setPadding(Ui.dp(this,5),Ui.dp(this,4),Ui.dp(this,5),Ui.dp(this,5));
         int width=Math.max(68,Math.min(100,KeyboardPrefs.value(this,"width",100)));
         String side=KeyboardPrefs.of(this).getString("side","center");
         int gravity="left".equals(side)?Gravity.LEFT:"right".equals(side)?Gravity.RIGHT:Gravity.CENTER_HORIZONTAL;
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(width==100?-1:getResources().getDisplayMetrics().widthPixels*width/100,-2,gravity);
         outer.addView(root,lp);
+        otpBar=null;
+        if(!password&&!otpCode.isEmpty()){otpBar=Ui.row(this);Ui.add(root,otpBar,40,3);renderOtpBar();}
         toolbar=Ui.row(this);Ui.add(root,toolbar,41,0);renderToolbar();
         suggestions=Ui.row(this);Ui.add(root,suggestions,37,3);
         content=Ui.column(this);Ui.add(root,content,-2,3);
@@ -105,6 +127,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     /** Single combined emoji/tools strip. Voice is now in the bottom-left key row. */
     private void renderToolbar(){
         if(toolbar==null)return;
+        if(KeyboardPrefs.samsung(this)){renderSamsungToolbar();return;}
         toolbar.removeAllViews();quickRow=Ui.row(this);
         HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);scroll.setFillViewport(false);
         scroll.addView(quickRow,new HorizontalScrollView.LayoutParams(-2,-1));toolbar.addView(scroll,new LinearLayout.LayoutParams(0,-1,1f));renderQuick();
@@ -115,6 +138,22 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         TextView t=btn(label,selected?p.pressed:p.action,p.ink,r);t.setTextSize(19);t.setContentDescription(description);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(Ui.dp(this,39),Ui.dp(this,37));lp.setMargins(Ui.dp(this,2),0,Ui.dp(this,2),0);toolbar.addView(t,lp);
         if(dictionary)t.setOnLongClickListener(v->{openDictionary(null);return true;});
+    }
+    private LinearLayout.LayoutParams toolLp(int w){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(Ui.dp(this,w),Ui.dp(this,36));lp.setMargins(Ui.dp(this,2),0,Ui.dp(this,2),0);return lp;}
+    private void addSamsungTool(String label,String description,boolean selected,Runnable r){
+        TextView t=btn(label,selected?p.pressed:p.action,p.ink,r);t.setTextSize(18);t.setContentDescription(description);toolbar.addView(t,toolLp(40));
+    }
+    /** Top tool strip for the "Samsung-like" style: mic, emoji, clipboard, language, settings. */
+    private void renderSamsungToolbar(){
+        toolbar.removeAllViews();quickRow=null;
+        TextView brand=Ui.text(this,"FaBoard · سبک سامسونگ",12,p.muted,true);brand.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);brand.setPadding(Ui.dp(this,8),0,0,0);brand.setSingleLine(true);brand.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        toolbar.addView(brand,new LinearLayout.LayoutParams(0,-1,1f));
+        samsungMic=btn(recording?"■":finishing?"…":"🎙",recording?p.error:finishing?p.pressed:p.action,recording?p.canvas:p.ink,this::toggleRecording);samsungMic.setTextSize(19);samsungMic.setContentDescription("تایپ صوتی آفلاین (TinyASR)");toolbar.addView(samsungMic,toolLp(46));
+        addSamsungTool("😊","ایموجی",panel==EMOJI,()->showPanel(panel==EMOJI?LETTERS:EMOJI));
+        addSamsungTool("📋","کلیپ‌بورد",panel==CLIPBOARD,()->showPanel(panel==CLIPBOARD?LETTERS:CLIPBOARD));
+        addSamsungTool("🌐","تغییر زبان",false,this::changeLanguage);
+        TextView gear=btn("⚙",p.action,p.ink,this::settings);gear.setTextSize(19);gear.setContentDescription("تنظیمات (نگه دارید: دیکشنری شخصی)");toolbar.addView(gear,toolLp(40));
+        gear.setOnLongClickListener(v->{openDictionary(null);return true;});
     }
     private void renderQuick(){
         if(quickRow==null)return;quickRow.removeAllViews();
@@ -163,6 +202,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         board=new GestureBoard(this,p,this);Ui.add(content,board,-2,0);
         if(panel==SYMBOLS){renderSymbols();return;}
         if(panel==KEYPAD){renderNumberPad();return;}
+        if(KeyboardPrefs.samsung(this)){renderSamsungLetters();return;}
         if(pref("number_row",true))addLetters(english?"1 2 3 4 5 6 7 8 9 0":"۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹ ۰",false,false,Math.max(31,height()-8));
         if(english){
             addLetters("q w e r t y u i o p",true,true,height());
@@ -178,6 +218,34 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             row.add(action("⌫","#DEL",1.25f,false));add(row,height());
         }
         addBottom(false);
+    }
+    /** "Samsung-like" letter layout: own implementation and palette, no Samsung code or logos. */
+    private void renderSamsungLetters(){
+        if(pref("number_row",true))addLetters(english?"1 2 3 4 5 6 7 8 9 0":"۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹ ۰",false,false,Math.max(31,height()-4));
+        if(english){
+            addLetters("q w e r t y u i o p",true,true,height());
+            addLetters("a s d f g h j k l",true,false,height());
+            List<GestureBoard.Key> row=new ArrayList<>();row.add(action(capsLock?"⇪":shift?"⬆":"⇧","#SHIFT",1.3f,shift||capsLock));
+            for(String c:"z x c v b n m".split(" "))row.add(letter(c,true,null));
+            row.add(action("⌫","#DEL",1.3f,false));add(row,height());
+        }else{
+            addLetters("ض ص ث ق ف غ ع ه خ ح ج",true,true,height());
+            addLetters("ش س ی ب ل ا ت ن م ک گ",true,false,height());
+            List<GestureBoard.Key> row=new ArrayList<>();
+            for(String c:"ظ ط ژ ز ر ذ د پ و چ".split(" "))row.add(letter(c,true,null));
+            row.add(action("⌫","#DEL",1.3f,false));add(row,height());
+        }
+        addSamsungBottom(false);
+    }
+    private void addSamsungBottom(boolean symbols){
+        List<GestureBoard.Key> row=new ArrayList<>();
+        row.add(action(symbols?(english?"ABC":"ا‌ب‌پ"):(english?"?123":"۱۲۳؟"),"#SYM",1.3f,true));
+        row.add(new GestureBoard.Key(english?",":"،",english?",":"،",0.9f,false,true,false,"؛","!","؟"));
+        row.add(action(english?"English":"فارسی","#SPACE",2.85f,false));
+        row.add(new GestureBoard.Key(".",".",0.95f,false,false,false,KeyAlternatives.options(".",null)));
+        row.add(action("🌐","#LANG",0.95f,false));
+        row.add(action(enterLabel(),"#ENTER",1.3f,true));
+        add(row,height()+1);updateMic();
     }
     private GestureBoard.Key action(String label,String value,float weight,boolean accent){return new GestureBoard.Key(label,value,weight,false,true,accent);}
     private GestureBoard.Key letter(String c,boolean isLetter,String hint){
@@ -212,7 +280,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         addLetters(alternateSymbols?"© ® ™ ✓ € £ ¥ ¢ ° ≈":"* \" ' : ; ! ? = _",false,false,height());
         List<GestureBoard.Key> row=new ArrayList<>();row.add(action(alternateSymbols?"1/2":"2/2","#MORE",1.35f,false));
         for(String c:(alternateSymbols?"< > { } [ ] ^":"، . ؟ ؛ \u005c\u005c [ ]").split(" "))if(!c.isEmpty())row.add(letter(c,false,null));
-        row.add(action("⌫","#DEL",1.3f,false));add(row,height());addBottom(true);
+        row.add(action("⌫","#DEL",1.3f,false));add(row,height());if(KeyboardPrefs.samsung(this))addSamsungBottom(true);else addBottom(true);
     }
     private boolean preferPad(){return pref("last_number_pad",false);}
     private boolean persianPad(){return NumberLayout.persian(pref("pad_persian_digits",false),numeric);}
@@ -333,6 +401,45 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         }catch(Exception ignored){}
         return null;
     }
+    /** Bumps the OTP bar above the keys. It is drawn inside FaBoard's own keyboard in both styles. */
+    private void renderOtpBar(){
+        if(otpBar==null)return;
+        otpBar.removeAllViews();otpBar.setGravity(Gravity.CENTER_VERTICAL);otpBar.setBackground(Ui.bg(p.chip,11,this));otpBar.setPadding(Ui.dp(this,3),Ui.dp(this,2),Ui.dp(this,3),Ui.dp(this,2));
+        TextView code=btn(otpCode,p.accent,p.accentText,this::pasteOtp);code.setTextSize(16);code.setSingleLine(true);code.setContentDescription("رمز یکبارمصرف "+otpCode+"، برای پیست بزنید");
+        otpBar.addView(code,new LinearLayout.LayoutParams(-2,Ui.dp(this,34)));
+        TextView label=Ui.text(this,"رمز پیام آماده است",13,p.ink,true);label.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);label.setPadding(Ui.dp(this,8),0,Ui.dp(this,4),0);label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setOnClickListener(v->pasteOtp());
+        otpBar.addView(label,new LinearLayout.LayoutParams(0,Ui.dp(this,34),1f));
+        TextView paste=btn("پیست",p.accent,p.accentText,this::pasteOtp);paste.setTextSize(14);paste.setContentDescription("پیست کردن رمز");otpBar.addView(paste,new LinearLayout.LayoutParams(Ui.dp(this,64),Ui.dp(this,34)));
+        TextView close=btn("✕",p.action,p.ink,this::dismissOtp);close.setTextSize(14);close.setContentDescription("بستن پیشنهاد رمز");otpBar.addView(close,new LinearLayout.LayoutParams(Ui.dp(this,38),Ui.dp(this,34)));
+    }
+    private void showOtp(String code){
+        if(code==null||code.isEmpty()||password||numeric)return;
+        if(code.equals(otpCode)&&otpBar!=null){renderOtpBar();return;}
+        otpCode=code;
+        if(outer!=null&&!recording&&!finishing){rebuild();}
+    }
+    private void dismissOtp(){
+        otpCode="";
+        if(otpBar!=null&&root!=null){root.removeView(otpBar);otpBar=null;}
+        refreshPredictions();
+    }
+    private void pasteOtp(){
+        if(otpCode.isEmpty()||password)return;
+        InputConnection ic=getCurrentInputConnection();if(ic==null)return;
+        String code=otpCode;stopForEdit();edited();
+        if(ic.commitText(code,1)){hintStatus="";}
+        dismissOtp();scheduleRefresh();
+    }
+    private void scanClipboardForOtp(){
+        if(password||numeric)return;
+        String clip=readClip();if(clip==null||clip.isEmpty())return;
+        if(clip.equals(lastClipOtpText))return;
+        lastClipOtpText=clip;
+        String code=OtpText.extract(clip);
+        if(code!=null)showOtp(code);
+    }
+    private void startClipWatch(){main.removeCallbacks(clipWatch);main.postDelayed(clipWatch,400);}
+    private void stopClipWatch(){main.removeCallbacks(clipWatch);}
     private void contextAction(int id){if(password)return;stopForEdit();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.performContextMenuAction(id);clearPending();scheduleRefresh();}
     @Override public void tap(GestureBoard.Key k){
         if("#MIC".equals(k.value)){toggleRecording();return;}
@@ -417,6 +524,32 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     }
     private boolean personalAllowed(){return personal!=null&&!password&&!numeric&&!directEntry&&!privateLearning;}
     private boolean learnAllowed(){return personalAllowed()&&pref("learn",true);}
+    /** Email memory works in normal and email fields (unlike word learning, which is off for direct-entry fields). */
+    private boolean emailAllowed(){return personal!=null&&!password&&!numeric&&!privateLearning&&pref("learn",true);}
+    private void learnEmailFrom(CharSequence before){if(before==null||!emailAllowed())return;String email=EmailBook.trailingEmail(before);if(email!=null)personal.learnEmail(email);}
+    private void showEmailCandidates(List<String> emails,List<String> words){
+        suggestions.removeAllViews();int i=0;
+        for(String email:emails){
+            TextView t=btn(email,i==0?p.accent:p.chip,i==0?p.accentText:p.ink,()->chooseEmail(email));
+            t.setSingleLine(true);t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);t.setTextSize(email.length()>24?11:13);t.setContentDescription("پیشنهاد ایمیل: "+email);
+            Ui.weight(suggestions,t,emails.size()==1?1.6f:1.15f,36,2);i++;
+        }
+        for(String w:words){
+            if(i>=3)break;
+            TextView t=btn(w,p.chip,p.ink,()->chooseWord(w,false));t.setMaxLines(1);t.setEllipsize(android.text.TextUtils.TruncateAt.END);t.setTextSize(14);t.setContentDescription(w);
+            Ui.weight(suggestions,t,1,36,2);i++;
+        }
+    }
+    private void chooseEmail(String email){
+        if(password)return;stopForEdit();InputConnection ic=getCurrentInputConnection();if(ic==null)return;
+        CharSequence before=ic.getTextBeforeCursor(80,0);String token=EmailBook.trailingToken(before);
+        edited();
+        boolean ok;
+        if(!token.isEmpty()&&!token.equalsIgnoreCase(email))ok=replaceSuffix(ic,token,email+" ");
+        else ok=ic.commitText(email+" ",1);
+        if(ok&&emailAllowed())personal.learnEmail(email);
+        hintStatus="";scheduleRefresh();
+    }
     private List<String> contextBefore(String suffix){
         if(password||numeric||directEntry||privateLearning)return Collections.emptyList();InputConnection ic=getCurrentInputConnection();if(ic==null)return Collections.emptyList();
         CharSequence b=ic.getTextBeforeCursor(200,0);String text=b==null?"":b.toString();if(!suffix.isEmpty()&&text.endsWith(suffix))text=text.substring(0,text.length()-suffix.length());
@@ -481,6 +614,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         stopForEdit();
         InputConnection ic=getCurrentInputConnection();if(ic==null)return;
         boolean punctuation=text.length()==1&&".،,!?؟:؛".indexOf(text.charAt(0))>=0;
+        if(punctuation&&emailAllowed())learnEmailFrom(ic.getTextBeforeCursor(120,0));
         String old=pendingWord,token=punctuation&&learnAllowed()?prefix():"";List<String> context=token.isEmpty()?Collections.emptyList():contextBefore(token);String tracked=manualTail;List<String> trackedContext=manualContext;edited();
         if(!old.isEmpty()&&punctuation){
             CharSequence before=ic.getTextBeforeCursor(old.length(),0);if(before!=null&&old.contentEquals(before))ic.deleteSurroundingText(1,0);
@@ -531,8 +665,9 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         // A single short snapshot before the boundary supplies both the word and its context.
         // Never run dictionary ranking or personalized prediction before committing the space.
         final boolean normal=panel==LETTERS&&!password&&!numeric&&!directEntry;
-        CharSequence before=normal?ic.getTextBeforeCursor(200,0):null;
+        CharSequence before=(normal||emailField||emailAllowed())?ic.getTextBeforeCursor(200,0):null;
         String left=before==null?"":before.toString();
+        learnEmailFrom(left);
         boolean selected=lastSelStart>=0&&lastSelEnd>=0&&lastSelStart!=lastSelEnd;
         java.util.regex.Matcher m=WORD_END.matcher(left);
         final String token=normal&&!selected&&m.find()?m.group():"";
@@ -602,7 +737,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(wasManual)rememberManualTail();scheduleRefresh();
     }
     private void enter(){
-        stopForEdit();InputConnection ic=getCurrentInputConnection();EditorInfo info=getCurrentInputEditorInfo();if(ic==null)return;String token=prefix();List<String> context=contextBefore(token);edited();
+        stopForEdit();InputConnection ic=getCurrentInputConnection();EditorInfo info=getCurrentInputEditorInfo();if(ic==null)return;learnEmailFrom(ic.getTextBeforeCursor(120,0));String token=prefix();List<String> context=contextBefore(token);edited();
         int action=info==null?EditorInfo.IME_ACTION_NONE:info.imeOptions&EditorInfo.IME_MASK_ACTION;
         boolean committed=info!=null&&(info.imeOptions&EditorInfo.IME_FLAG_NO_ENTER_ACTION)==0&&action>EditorInfo.IME_ACTION_NONE?ic.performEditorAction(action):ic.commitText("\n",1);
         if(committed&&!token.isEmpty())learnPhrase(context,token);scheduleRefresh();autoCaps();
@@ -626,21 +761,27 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(password){displayHint("ورودی خصوصی");return;}
         if(!hintStatus.isEmpty()){displayHint(hintStatus);return;}
         if(panel==KEYPAD){numberPadTools();return;}
-        if(panel!=LETTERS||numeric||directEntry||!pref("suggest",true)){displayHint(english?"English • Offline":"فارسی • آفلاین");return;}
+        if(panel!=LETTERS||numeric||(directEntry&&!emailField)||!pref("suggest",true)){displayHint(english?"English • Offline":"فارسی • آفلاین");return;}
         if(!pendingWord.isEmpty()){
             InputConnection ic=getCurrentInputConnection();CharSequence b=ic==null?null:ic.getTextBeforeCursor(pendingWord.length(),0);
             if(b!=null&&pendingWord.contentEquals(b)){showCandidates(pendingChoices,true);return;}clearPending();
         }
         if(lexWorker==null||lexWorker.isShutdown())return;
         final InputConnection ic=getCurrentInputConnection();if(ic==null)return;
+        final boolean emailOk=emailAllowed();
+        final String emailToken=emailOk?EmailBook.trailingToken(ic.getTextBeforeCursor(80,0)):"";
+        final boolean emailWanted=emailOk&&EmailBook.trigger(emailToken,emailField);
         final String token=prefix();final List<String> context=contextBefore(token);final Lexicon l=lex();
         if(!manualTail.isEmpty()&&learnAllowed()){manualTail=LearningModel.validWord(token)?token:"";manualContext=context;}
         final boolean usePersonal=personalAllowed(),learning=learnAllowed(),language=english;
         final int revision=typedRevision,field=generation,selStart=lastSelStart,selEnd=lastSelEnd;final long request=++predictionRequest;
         lexWorker.execute(()->{
             if(revision!=typedRevision||Thread.currentThread().isInterrupted())return;
+            final List<String> emailCandidates=emailWanted&&personal!=null?personal.emailSuggestions(emailToken,emailField,2):Collections.emptyList();
             LinkedHashSet<String> candidates=new LinkedHashSet<>();
-            if(token.isEmpty()){
+            if(directEntry){
+                // Email fields: only email completions, no dictionary words.
+            }else if(token.isEmpty()){
                 if(learning)candidates.addAll(personal.predict(context,"",language,3));
                 candidates.addAll(nextWords(context,language));
             }else{
@@ -660,6 +801,11 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             }
             main.post(()->{
                 if(revision!=typedRevision||field!=generation||request!=predictionRequest||ic!=getCurrentInputConnection()||panel!=LETTERS||altOpen||recording||finishing||!hintStatus.isEmpty()||!pendingWord.isEmpty()||!isInputViewShown()||selStart!=lastSelStart||selEnd!=lastSelEnd)return;
+                if(!emailCandidates.isEmpty()){
+                    List<String> words=new ArrayList<>(candidates);
+                    if(!words.isEmpty()&&words.size()==1&&words.get(0).equals(token))words.clear();
+                    showEmailCandidates(emailCandidates,words);return;
+                }
                 if(candidates.isEmpty())displayHint(l==null?"واژه‌نامه در حال آماده‌سازی":"فارسی • آفلاین");
                 else showCandidates(new ArrayList<>(candidates),false);
             });
@@ -702,20 +848,33 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         flushManualTail();cancelRecording();clearPending();typedRevision++;hintStatus="";super.onStartInput(info,restarting);password=isPassword(info);privateLearning=info!=null&&(info.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;altOpen=false;
         int kind=info==null?0:info.inputType&InputType.TYPE_MASK_CLASS;numeric=kind==InputType.TYPE_CLASS_NUMBER||kind==InputType.TYPE_CLASS_PHONE||kind==InputType.TYPE_CLASS_DATETIME;
         int variation=info==null?0:info.inputType&InputType.TYPE_MASK_VARIATION;
+        emailField=kind==InputType.TYPE_CLASS_TEXT&&(variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);
         directEntry=kind==InputType.TYPE_CLASS_TEXT && ((info.inputType&InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)!=0||variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_URI);
         panel=numeric?KEYPAD:LETTERS;shift=false;capsLock=false;alternateSymbols=false;lastSpace=0;lastSelStart=lastSelEnd=-1;
     }
-    @Override public void onStartInputView(EditorInfo info,boolean restarting){super.onStartInputView(info,restarting);password=isPassword(info);if(outer!=null)rebuild();autoCaps();}
+    @Override public void onStartInputView(EditorInfo info,boolean restarting){
+        super.onStartInputView(info,restarting);password=isPassword(info);
+        int kind=info==null?0:info.inputType&InputType.TYPE_MASK_CLASS,variation=info==null?0:info.inputType&InputType.TYPE_MASK_VARIATION;
+        emailField=kind==InputType.TYPE_CLASS_TEXT&&(variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);
+        if(outer!=null)rebuild();autoCaps();scanClipboardForOtp();startClipWatch();
+    }
+    @Override public void onWindowShown(){super.onWindowShown();if(outer!=null)startClipWatch();}
     @Override public void onUpdateSelection(int oldStart,int oldEnd,int newStart,int newEnd,int candidatesStart,int candidatesEnd){
         super.onUpdateSelection(oldStart,oldEnd,newStart,newEnd,candidatesStart,candidatesEnd);
         lastSelStart=newStart;lastSelEnd=newEnd;scheduleRefresh();
     }
-    @Override public void onFinishInputView(boolean finishingInput){flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInputView(finishingInput);}
-    @Override public void onFinishInput(){flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInput();}
-    @Override public void onWindowHidden(){flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);super.onWindowHidden();}
-    @Override public void onDestroy(){flushManualTail();cancelRecording();main.removeCallbacksAndMessages(null);KeyboardPrefs.of(this).unregisterOnSharedPreferenceChangeListener(prefListener);typedRevision++;if(lexWorker!=null&&!lexWorker.isShutdown()){lexWorker.execute(()->{if(personal!=null)personal.flush();});lexWorker.shutdown();}else if(personal!=null)personal.flush();if(engine!=null)engine.close();super.onDestroy();}
+    @Override public void onFinishInputView(boolean finishingInput){InputConnection ic=getCurrentInputConnection();if(ic!=null)learnEmailFrom(ic.getTextBeforeCursor(120,0));stopClipWatch();flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInputView(finishingInput);}
+    @Override public void onFinishInput(){InputConnection ic=getCurrentInputConnection();if(ic!=null)learnEmailFrom(ic.getTextBeforeCursor(120,0));stopClipWatch();flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInput();}
+    @Override public void onWindowHidden(){stopClipWatch();flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);super.onWindowHidden();}
+    @Override public void onDestroy(){stopClipWatch();flushManualTail();cancelRecording();main.removeCallbacksAndMessages(null);KeyboardPrefs.of(this).unregisterOnSharedPreferenceChangeListener(prefListener);try{unregisterReceiver(otpReceiver);}catch(RuntimeException ignored){}typedRevision++;if(lexWorker!=null&&!lexWorker.isShutdown()){lexWorker.execute(()->{if(personal!=null)personal.flush();});lexWorker.shutdown();}else if(personal!=null)personal.flush();if(engine!=null)engine.close();super.onDestroy();}
     private void updateMic(){
         if(board!=null)board.setMicState(recording,finishing);
+        if(samsungMic!=null){
+            samsungMic.setText(recording?"■":finishing?"…":"🎙");
+            samsungMic.setTextColor(recording?p.canvas:p.ink);
+            samsungMic.setBackground(Ui.bg(recording?p.error:finishing?p.pressed:p.action,10,this));
+            samsungMic.setContentDescription(recording?"توقف دیکته":finishing?"در حال تکمیل دیکته":"تایپ صوتی آفلاین (TinyASR)");
+        }
         android.app.Dialog dialog=getWindow();
         Window w=dialog==null?null:dialog.getWindow();
         if(w!=null){
