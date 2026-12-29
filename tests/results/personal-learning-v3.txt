@@ -1,0 +1,7 @@
+هصوص -> [خصوص(0.62)] automatic=true time=99ms
+سلاام -> [سلام(0.85), سلامم(1.13), سراغم(1.24), سلاح(1.47), سلاخ(1.47)] automatic=true time=16ms
+ممنوون -> [ممنون(0.85), ممنوع(1.47), ممنوم(1.47)] automatic=true time=9ms
+teh -> [the(0.75), ten(0.62), yeh(0.62), eh(1.00), tech(1.00)] automatic=true time=3ms
+helllo -> [hello(0.85), bello(1.47)] automatic=true time=12ms
+خانه context: [رفتم, ماندم]
+PASS personal learning, context, correction, persistence, undo, normalization and personal shortcuts.

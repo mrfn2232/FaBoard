@@ -1,0 +1,21 @@
+/build/
+/target/
+vendor/tinyasr/target/
+*.apk
+*.idsig
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+local.properties
+*.part
+__pycache__/
+.DS_Store
+
+# Large original model assets; fetch with tools/fetch_models.py
+/app/src/main/assets/en-fa.tzf.gz
+/app/src/main/assets/silero_vad.onnx.gz

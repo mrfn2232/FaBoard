@@ -1,0 +1,23 @@
+سلام ideal -> [سلام, سم, سیم] (55ms)
+سلام noisy -> [سلام, سم, سیم] (23ms)
+ممنون ideal -> [ممنون, ممنونم, مهمون] (20ms)
+ممنون noisy -> [ممنون, ممنونم, مهمون] (21ms)
+خیلی ideal -> [خیلی, خبری, میلی] (11ms)
+خیلی noisy -> [خیلی, میلی, مایلی] (18ms)
+گوشی ideal -> [گوشی, گوارشی, گمشی] (10ms)
+گوشی noisy -> [گوشی, گوارشی, گمشی] (10ms)
+فارسی ideal -> [فارسی, قاطی, فریب] (33ms)
+فارسی noisy -> [فارسی, قاطی, فارس] (16ms)
+hello ideal -> [hello, help, helo] (9ms)
+hello noisy -> [hello, help, helo] (12ms)
+world ideal -> [world, works, worked] (16ms)
+world noisy -> [world, worked, worlds] (16ms)
+keyboard ideal -> [keyboard, kevlar, keypad] (12ms)
+keyboard noisy -> [keyboard, kevlar, keypad] (12ms)
+thanks ideal -> [thanks, thames, thanked] (10ms)
+thanks noisy -> [thanks, thames, thanked] (8ms)
+offline ideal -> [offline, outline, outlive] (12ms)
+offline noisy -> [offline, outline, outlive] (11ms)
+fa suggestions: [ممن, ممنون, ممنونم]
+en suggestions: [hel, help, hello]
+PASS

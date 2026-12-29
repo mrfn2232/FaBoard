@@ -1,0 +1,50 @@
+=== FastTouchTest ===
+FastTouchTest PASS: 2000 rollover taps; space jitter and intentional horizontal drag
+=== NumberLayoutTest ===
+PASS persisted number mode, reverse switch, numeric-editor independence, digit scripts and decimal.
+=== CorrectionMemoryTest ===
+PASS learned personal typo suggestions, explicit correction, confirmation count, rejection, privacy filters and previous-version migration.
+=== InlineDictationTest ===
+PASS live inserts, incremental revision, no duplicate, empty hypothesis, interruption, middle text, cursor guard, selected replacement, Unicode, failure, external edits.
+=== AlternativeGridTest ===
+1080 x 700, dpi 2.8: 9 cols / 2 rows, cell 113 x 127, anchor 850,575 : PASS
+393 x 248, dpi 1.0: 9 cols / 2 rows, cell 41 x 46, anchor 320,199 : PASS
+268 x 248, dpi 1.0: 6 cols / 3 rows, cell 41 x 46, anchor 215,199 : PASS
+360 x 196, dpi 1.0: 8 cols / 3 rows, cell 42 x 43, anchor 290,150 : PASS
+720 x 200, dpi 1.0: 9 cols / 2 rows, cell 49 x 46, anchor 570,160 : PASS
+393 x 248, dpi 1.0: 9 cols / 2 rows, cell 41 x 46, anchor 15,199 : PASS
+393 x 248, dpi 1.0: 9 cols / 2 rows, cell 41 x 46, anchor 385,199 : PASS
+=== KeyAlternativesTest ===
+PASS single alternative policy, Persian Alef, digit holds, multiple-choice popup, top-row and period geometry.
+=== LexiconTest ===
+سلام ideal -> [سلام, سم, سیم] (17ms)
+سلام noisy -> [سلام, سم, سیم] (9ms)
+ممنون ideal -> [ممنون, ممنونم, مهمون] (11ms)
+ممنون noisy -> [ممنون, ممنونم, مهمون] (10ms)
+خیلی ideal -> [خیلی, خبری, میلی] (7ms)
+خیلی noisy -> [خیلی, میلی, مایلی] (7ms)
+گوشی ideal -> [گوشی, گوارشی, گمشی] (5ms)
+گوشی noisy -> [گوشی, گوارشی, گمشی] (9ms)
+فارسی ideal -> [فارسی, قاطی, فریب] (15ms)
+فارسی noisy -> [فارسی, قاطی, فارس] (18ms)
+hello ideal -> [hello, help, helo] (12ms)
+hello noisy -> [hello, help, helo] (10ms)
+world ideal -> [world, works, worked] (33ms)
+world noisy -> [world, worked, worlds] (33ms)
+keyboard ideal -> [keyboard, kevlar, keypad] (25ms)
+keyboard noisy -> [keyboard, kevlar, keypad] (31ms)
+thanks ideal -> [thanks, thames, thanked] (5ms)
+thanks noisy -> [thanks, thames, thanked] (4ms)
+offline ideal -> [offline, outline, outlive] (6ms)
+offline noisy -> [offline, outline, outlive] (4ms)
+fa suggestions: [ممن, ممنون, ممنونم]
+en suggestions: [hel, help, hello]
+PASS
+=== PersonalLearningTest ===
+هصوص -> [خصوص(0.62)] automatic=true time=51ms
+سلاام -> [سلام(0.85), سلامم(1.13), سراغم(1.24), سلاح(1.47), سلاخ(1.47)] automatic=true time=7ms
+ممنوون -> [ممنون(0.85), ممنوع(1.47), ممنوم(1.47)] automatic=true time=4ms
+teh -> [the(0.75), ten(0.62), yeh(0.62), eh(1.00), tech(1.00)] automatic=true time=1ms
+helllo -> [hello(0.85), bello(1.47)] automatic=true time=4ms
+خانه context: [رفتم, ماندم]
+PASS personal learning, context, correction, persistence, undo, normalization and personal shortcuts.

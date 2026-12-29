@@ -1,0 +1,7 @@
+1080 x 700, dpi 2.8: 9 cols / 2 rows, cell 113 x 127, anchor 850,575 : PASS
+393 x 248, dpi 1.0: 9 cols / 2 rows, cell 41 x 46, anchor 320,199 : PASS
+268 x 248, dpi 1.0: 6 cols / 3 rows, cell 41 x 46, anchor 215,199 : PASS
+360 x 196, dpi 1.0: 8 cols / 3 rows, cell 42 x 43, anchor 290,150 : PASS
+720 x 200, dpi 1.0: 9 cols / 2 rows, cell 49 x 46, anchor 570,160 : PASS
+393 x 248, dpi 1.0: 9 cols / 2 rows, cell 41 x 46, anchor 15,199 : PASS
+393 x 248, dpi 1.0: 9 cols / 2 rows, cell 41 x 46, anchor 385,199 : PASS

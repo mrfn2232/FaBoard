@@ -1,0 +1,41 @@
+PASS persisted number mode, reverse switch, numeric-editor independence, digit scripts and decimal.
+PASS learned personal typo suggestions, explicit correction, confirmation count, rejection, privacy filters and previous-version migration.
+PASS live inserts, incremental revision, no duplicate, empty hypothesis, interruption, middle text, cursor guard, selected replacement, Unicode, failure, external edits.
+PASS single alternative policy, Persian Alef, digit holds, multiple-choice popup, top-row and period geometry.
+1080 x 700, dpi 2.8: 9 cols / 2 rows, cell 113 x 127, anchor 850,575 : PASS
+393 x 248, dpi 1.0: 9 cols / 2 rows, cell 41 x 46, anchor 320,199 : PASS
+268 x 248, dpi 1.0: 6 cols / 3 rows, cell 41 x 46, anchor 215,199 : PASS
+360 x 196, dpi 1.0: 8 cols / 3 rows, cell 42 x 43, anchor 290,150 : PASS
+720 x 200, dpi 1.0: 9 cols / 2 rows, cell 49 x 46, anchor 570,160 : PASS
+393 x 248, dpi 1.0: 9 cols / 2 rows, cell 41 x 46, anchor 15,199 : PASS
+393 x 248, dpi 1.0: 9 cols / 2 rows, cell 41 x 46, anchor 385,199 : PASS
+هصوص -> [خصوص(0.62)] automatic=true time=20ms
+سلاام -> [سلام(0.85), سلامم(1.13), سراغم(1.24), سلاح(1.47), سلاخ(1.47)] automatic=true time=6ms
+ممنوون -> [ممنون(0.85), ممنوع(1.47), ممنوم(1.47)] automatic=true time=4ms
+teh -> [the(0.75), ten(0.62), yeh(0.62), eh(1.00), tech(1.00)] automatic=true time=1ms
+helllo -> [hello(0.85), bello(1.47)] automatic=true time=3ms
+خانه context: [رفتم, ماندم]
+PASS personal learning, context, correction, persistence, undo, normalization and personal shortcuts.
+سلام ideal -> [سلام, سم, سیم] (32ms)
+سلام noisy -> [سلام, سم, سیم] (20ms)
+ممنون ideal -> [ممنون, ممنونم, مهمون] (10ms)
+ممنون noisy -> [ممنون, ممنونم, مهمون] (14ms)
+خیلی ideal -> [خیلی, خبری, میلی] (11ms)
+خیلی noisy -> [خیلی, میلی, مایلی] (8ms)
+گوشی ideal -> [گوشی, گوارشی, گمشی] (5ms)
+گوشی noisy -> [گوشی, گوارشی, گمشی] (4ms)
+فارسی ideal -> [فارسی, قاطی, فریب] (6ms)
+فارسی noisy -> [فارسی, قاطی, فارس] (6ms)
+hello ideal -> [hello, help, helo] (17ms)
+hello noisy -> [hello, help, helo] (7ms)
+world ideal -> [world, works, worked] (10ms)
+world noisy -> [world, worked, worlds] (10ms)
+keyboard ideal -> [keyboard, kevlar, keypad] (10ms)
+keyboard noisy -> [keyboard, kevlar, keypad] (19ms)
+thanks ideal -> [thanks, thames, thanked] (6ms)
+thanks noisy -> [thanks, thames, thanked] (5ms)
+offline ideal -> [offline, outline, outlive] (5ms)
+offline noisy -> [offline, outline, outlive] (5ms)
+fa suggestions: [ممن, ممنون, ممنونم]
+en suggestions: [hel, help, hello]
+PASS

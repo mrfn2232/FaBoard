@@ -1,0 +1,8 @@
+FrequencyWords (Hermit Dave), 2018 Persian and English 50k word-frequency lists
+https://github.com/hermitdave/FrequencyWords/tree/master/content/2018
+Data: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+The lexicon-fa.tsv.gz and lexicon-en.tsv.gz files are adaptations: normalized letters,
+filtered only valid single words, deduplicated, limited to top 30,000 words, and added
+some common Persian chat words. These adapted data remain CC BY-SA 4.0.
+Code of FrequencyWords itself is MIT; no upstream code is compiled into this app.
