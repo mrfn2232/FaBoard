@@ -18,6 +18,17 @@ public final class EmailMemoryTest {
         check(EmailMemory.tail("تماس mary@example.org").equals("mary@example.org"));
         check(EmailMemory.tail("mary@example.org ").isEmpty());
         check(EmailMemory.decode(memory.encode()).suggest("ma").equals(memory.suggest("ma")));
+        check(EmailMemory.tail("mary@example.org\n").isEmpty());
+        EmailMemory.Draft draft=new EmailMemory.Draft();
+        draft.observe("m.r.user@example.com");
+        check(draft.finish("").equals("m.r.user@example.com"));
+        check(draft.finish(null).isEmpty());
+        draft.observe("mary@example.org");draft.observe("mary@example.");
+        check(draft.finish("").isEmpty());
+        draft.observe("mary@example.org");draft.clear();
+        check(draft.finish("").isEmpty());
+        draft.observe("mary@example.org");check(draft.finish("mary@example.net").equals("mary@example.net"));
+        memory.remember("m.r.user@example.com");check(memory.suggest("m.").contains("m.r.user@example.com"));
         memory.clear();check(memory.suggest("ma").isEmpty());
         for(int i=0;i<110;i++)memory.remember("user"+i+"@example.org");
         check(memory.encode().split("\n").length==100);

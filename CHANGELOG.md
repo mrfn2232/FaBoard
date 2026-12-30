@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1
+- Preserve live streaming dictation when automatic language detection is enabled; re-decode only if the detected language differs, and keep the live phrase when replay is empty.
+- Preserve the manually typed email draft through editor submission, clearing and input transitions; support dedicated email fields with normal dictionary suggestions disabled. Keep password and no-personalized-learning exclusions.
+
+
 ## 2.1 (development)
 - Local email address suggestions from two characters, explicit selection, privacy controls and clearing.
 - Long-press period preselects the language-appropriate question mark; drag selects other marks.

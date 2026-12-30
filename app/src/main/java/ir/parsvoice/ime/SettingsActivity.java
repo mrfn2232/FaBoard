@@ -126,7 +126,7 @@ public final class SettingsActivity extends Activity {
         toggle("لرزش هنگام لمس کلید","haptic",true);
         toggle("صدای کلید","sound",false);
         toggle("مکث پخش صدا هنگام دیکته","pause_media",true);
-        toggle("تشخیص خودکار فارسی/انگلیسی در مکث‌های گفتار (آزمایشی)","voice_auto_language",false);
+        toggle("تشخیص خودکار فارسی/انگلیسی با تایپ زنده (آزمایشی)","voice_auto_language",false);
         toggle("نشانه‌گذاری خودکار هنگام پایان جمله در دیکته","voice_punctuation",true);
         toggle("تاریخچهٔ موقت کلیپ‌بورد (تا ۱۵ دقیقه؛ هنگام فعال بودن کیبورد)","clipboard_history",false);
         Ui.add(page,Ui.text(this,"تایپ کشیدنی در نسخهٔ اولیهٔ موتور FaBoard است. ممکن است پیشنهاد مناسب همیشه اول نباشد؛ سه گزینه نمایش داده می‌شوند.",14,p.muted,false),-2,12);

@@ -77,11 +77,10 @@ final class VoiceEngine {
             lid=NativeAsr.loadLid(java.nio.file.Files.readAllBytes(m.toPath()),java.nio.file.Files.readAllBytes(v.toPath()));return lid!=0;
         }catch(Exception|LinkageError e){return false;}
     }
-    private String transcribeSegment(short[] data,String fallback,boolean punctuation){
+    private String transcribeSegment(short[] data,String detected,boolean punctuation){
         if(data.length==0)return "";
         long s=0;
         try{
-            String detected=NativeAsr.detectLanguage(lid,data,fallback);if(detected.isEmpty())return "";
             s=NativeAsr.start(model,detected);Transcript transcript=new Transcript(detected,punctuation);
             for(int i=0;i<data.length;i+=3200){int n=Math.min(3200,data.length-i);short[] chunk=java.util.Arrays.copyOfRange(data,i,i+n);
                 try{transcript.apply(NativeAsr.push(s,chunk,n));}finally{java.util.Arrays.fill(chunk,(short)0);}}
@@ -98,12 +97,13 @@ final class VoiceEngine {
             ensureModel();
             if(job.stop) {post(job,()->listener.result(""));return;}
             boolean detect=autoLanguage&&ensureLid();
-            if(!detect){session=NativeAsr.start(model,lang);if(autoLanguage)post(job,()->listener.state("مدل تشخیص زبان در دسترس نیست؛ زبان انتخابی فعال است"));}
-            else post(job,()->listener.state("تشخیص زبان در مکث‌های گفتار…"));
+            // Always run streaming ASR, even with automatic language detection.
+            session=NativeAsr.start(model,lang);
+            if(autoLanguage&&!detect)post(job,()->listener.state("مدل تشخیص زبان در دسترس نیست؛ زبان انتخابی فعال است"));
             int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
             if(min<=0) throw new IOException("میکروفون ۱۶ کیلوهرتز در دسترس نیست");
             audio=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
-                    AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min*2,12800));
+                    AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min*2,detect?16000*2*8:12800));
             if(audio.getState()!=AudioRecord.STATE_INITIALIZED) throw new IOException("میکروفون آماده نشد");
             audio.startRecording();
             if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING) throw new IOException("امکان ضبط صدا وجود ندارد");
@@ -111,7 +111,7 @@ final class VoiceEngine {
             short[] samples=new short[3200];
             long total=0;
             Transcript transcript=new Transcript(lang,punctuation);
-            SpeechSegments segments=detect?new SpeechSegments():null;String completed="";String activeLanguage=lang;
+            SpeechSegments segments=detect?new SpeechSegments():null;String completed="";String activeLanguage=lang,lastRequested=lang;
             // Five-minute guard: prevents abandoned microphone sessions and unbounded text.
             while(!job.stop && total<16000L*300L) {
                 int count=audio.read(samples,0,samples.length,AudioRecord.READ_BLOCKING);
@@ -121,29 +121,59 @@ final class VoiceEngine {
                 int peak=0;
                 for(int i=0;i<count;i++) peak=Math.max(peak,Math.abs((int)samples[i]));
                 if(job.cancel) break;
-                String now;
-                if(detect){
-                    if(segments.append(samples,count))completed=DictationText.join(completed,transcribeSegment(segments.take(),job.language,punctuation));
-                    now=completed;
-                }else{
-                    String requested=job.language;
-                    if(!requested.equals(activeLanguage)){
-                        transcript.apply(NativeAsr.finish(session));completed=DictationText.join(completed,transcript.finalText());
-                        NativeAsr.freeSession(session);session=0;session=NativeAsr.start(model,requested);activeLanguage=requested;
-                        transcript=new Transcript(activeLanguage,punctuation);
-                    }
-                    transcript.apply(NativeAsr.push(session,samples,count));now=DictationText.join(completed,transcript.preview());
+                String requested=job.language;
+                if(!requested.equals(lastRequested)){
+                    // The manual FA/EN toggle takes effect immediately, including in auto mode.
+                    transcript.apply(NativeAsr.finish(session));completed=DictationText.join(completed,transcript.finalText());
+                    if(detect)java.util.Arrays.fill(segments.take(),(short)0);
+                    NativeAsr.freeSession(session);session=0;session=NativeAsr.start(model,requested);
+                    activeLanguage=requested;lastRequested=requested;transcript=new Transcript(activeLanguage,punctuation);
                 }
-                int seconds=(int)(total/16000L), level=Math.min(100,(int)(Math.sqrt(peak/32768.0)*100));
-                post(job,()->listener.preview(now,seconds,level));
+                transcript.apply(NativeAsr.push(session,samples,count));
+                final int seconds=(int)(total/16000L), level=Math.min(100,(int)(Math.sqrt(peak/32768.0)*100));
+                final String live=DictationText.join(completed,transcript.preview());
+                // Show partial words immediately; language classification must never gate this update.
+                post(job,()->listener.preview(live,seconds,level));
+                if(detect&&segments.append(samples,count)){
+                    short[] phrase=segments.take();
+                    transcript.apply(NativeAsr.finish(session));
+                    String stable=transcript.finalText(),chosen=stable,next=activeLanguage;
+                    NativeAsr.freeSession(session);session=0;
+                    try{
+                        if(phrase.length>0&&!job.cancel){
+                            String detected=NativeAsr.detectLanguage(lid,phrase,activeLanguage);
+                            if(!detected.isEmpty()&&!detected.equals(activeLanguage)){
+                                // Only re-decode when the detector confidently found another language.
+                                String revised=transcribeSegment(phrase,detected,punctuation);
+                                chosen=DictationText.preferRevision(stable,revised);if(!revised.isEmpty())next=detected;
+                            }
+                        }
+                    }catch(RuntimeException|LinkageError optionalDetectionFailure){chosen=stable;}finally{java.util.Arrays.fill(phrase,(short)0);}
+                    completed=DictationText.join(completed,chosen);
+                    final String corrected=completed;post(job,()->listener.preview(corrected,seconds,level));
+                    activeLanguage=next;session=NativeAsr.start(model,activeLanguage);
+                    transcript=new Transcript(activeLanguage,punctuation);
+                }
             }
             audio.stop(); audio.release(); audio=null;
             post(job,listener::captureStopped);
             if(!job.cancel) {
                 post(job,()->listener.state("در حال نهایی‌سازی متن…"));
-                final String text;
-                if(detect)text=DictationText.join(completed,transcribeSegment(segments.take(),job.language,punctuation));
-                else{transcript.apply(NativeAsr.finish(session));text=DictationText.join(completed,transcript.finalText());}
+                transcript.apply(NativeAsr.finish(session));
+                String stable=transcript.finalText(),chosen=stable;
+                if(detect){
+                    short[] phrase=segments.take();
+                    try{
+                        if(phrase.length>0){
+                            String detected=NativeAsr.detectLanguage(lid,phrase,activeLanguage);
+                            if(!detected.isEmpty()&&!detected.equals(activeLanguage)){
+                                NativeAsr.freeSession(session);session=0;
+                                chosen=DictationText.preferRevision(stable,transcribeSegment(phrase,detected,punctuation));
+                            }
+                        }
+                    }catch(RuntimeException|LinkageError optionalDetectionFailure){chosen=stable;}finally{java.util.Arrays.fill(phrase,(short)0);}
+                }
+                final String text=DictationText.join(completed,chosen);
                 post(job,()->listener.result(text));
             }
         } catch(Exception|LinkageError e) {

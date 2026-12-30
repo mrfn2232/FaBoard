@@ -15,6 +15,9 @@ public final class RemainingFeaturesTest {
         check(DictationText.endSentence("آیا می‌آیی","fa").equals("آیا می‌آیی؟"),"Persian question");
         check(DictationText.endSentence("hello!","en").equals("hello!"),"preserve punctuation");
         check(DictationText.endSentence("hello","en").equals("hello."),"sentence end");
+        check(DictationText.join("first","live partial").equals("first live partial"),"streaming preview before phrase boundary");
+        check(DictationText.preferRevision("live partial","").equals("live partial"),"retain transcript if language replay empty");
+        check(DictationText.preferRevision("live partial","corrected phrase").equals("corrected phrase"),"replace phrase when replay succeeds");
         SpeechSegments seg=new SpeechSegments();short[] voice=new short[3200];Arrays.fill(voice,(short)1200);short[] silence=new short[3200];
         for(int i=0;i<5;i++)check(!seg.append(voice,voice.length),"live segment");
         check(!seg.append(silence,silence.length),"pause1");check(!seg.append(silence,silence.length),"pause2");check(seg.append(silence,silence.length),"pause3");

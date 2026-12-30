@@ -7,7 +7,7 @@ import java.util.regex.*;
 /** Bounded address-only memory. Never stores surrounding text. */
 final class EmailMemory {
     private static final int LIMIT=100;
-    private static final Pattern TOKEN=Pattern.compile("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~@-]+$");
+    private static final Pattern TOKEN=Pattern.compile("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~@-]+\\z");
     private static final Pattern EMAIL=Pattern.compile("[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\\.[A-Za-z]{2,63}");
     private final LinkedHashSet<String> addresses=new LinkedHashSet<>();
     static String tail(CharSequence text){if(text==null)return "";Matcher m=TOKEN.matcher(text);return m.find()?m.group():"";}
@@ -16,6 +16,16 @@ final class EmailMemory {
         if(value==null)return "";
         while(value.endsWith(".")||value.endsWith("!")||value.endsWith("?"))value=value.substring(0,value.length()-1);
         return isAddress(value)?value:"";
+    }
+    /** Last complete manually entered token, held only in RAM until a field boundary. */
+    static final class Draft {
+        private String candidate="";
+        void observe(String tail){if(tail!=null)candidate=completed(tail);}
+        String finish(String tail){
+            String result=tail==null||tail.isEmpty()?candidate:completed(tail);
+            clear();return result;
+        }
+        void clear(){candidate="";}
     }
     boolean remember(String value){
         String address=completed(value);if(address.isEmpty())return false;
