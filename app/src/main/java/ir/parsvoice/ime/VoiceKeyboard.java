@@ -53,6 +53,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private KeyboardPrefs.Palette p;
     private boolean english,recording,finishing,password,numeric,directEntry,privateLearning,shift,capsLock,alternateSymbols,altOpen;
     private boolean popupBackConsumed,emailEditor,emailArmed;
+    private final EmailMemory.Draft emailDraft=new EmailMemory.Draft();
     private int panel=LETTERS,emojiCategory=-1,generation;
     private volatile int typedRevision;
     private long predictionRequest;
@@ -539,20 +540,40 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         });
     }
     private boolean emailAllowed(){return personal!=null&&!password&&!numeric&&!privateLearning&&(!directEntry||emailEditor)&&pref("learn",true)&&pref("email_suggest",true);}
-    private String emailTail(InputConnection ic){
-        if(ic==null||password||numeric||privateLearning)return "";
+    private String emailSnapshot(InputConnection ic){
+        if(ic==null||password||numeric||privateLearning)return null;
         CharSequence selected=ic.getSelectedText(0);if(selected!=null&&selected.length()>0)return "";
-        return EmailMemory.tail(ic.getTextBeforeCursor(256,0));
+        CharSequence before=ic.getTextBeforeCursor(256,0);
+        return before==null?null:EmailMemory.tail(before);
+    }
+    private String emailTail(InputConnection ic){
+        String tail=emailSnapshot(ic);return tail==null?"":tail;
+    }
+    private void resetEmail(){emailArmed=false;emailDraft.clear();}
+    private void captureEmail(InputConnection ic){
+        if(!emailArmed)return;
+        if(!emailAllowed()){resetEmail();return;}
+        String tail=emailSnapshot(ic);
+        if(tail!=null&&!tail.isEmpty())emailDraft.observe(tail);
     }
     private void finishEmail(InputConnection ic){
-        if(emailArmed&&emailAllowed())personal.rememberEmail(emailTail(ic));
-        emailArmed=false;
+        if(emailArmed&&emailAllowed())personal.rememberEmail(emailDraft.finish(emailSnapshot(ic)));
+        resetEmail();
+    }
+    private void emailSelectionChanged(){
+        if(!emailArmed)return;
+        if(!emailAllowed()){resetEmail();return;}
+        InputConnection ic=getCurrentInputConnection();if(ic==null)return;
+        CharSequence left=ic.getTextBeforeCursor(1,0),right=ic.getTextAfterCursor(1,0);
+        // A send button may clear the editor without issuing a keyboard Enter action.
+        if(left!=null&&left.length()==0&&right!=null&&right.length()==0){finishEmail(ic);return;}
+        // Do not replace the draft with a partial address merely because the cursor moved.
     }
     private void chooseEmail(String address,String expected,int revision,int field){
         if(!emailAllowed()||revision!=typedRevision||field!=generation||!pref("suggest",true))return;
         stopForEdit();InputConnection ic=getCurrentInputConnection();
         if(ic==null||!expected.equals(emailTail(ic))||!personal.emailSuggestions(expected).contains(address))return;
-        edited();if(replaceSuffix(ic,expected,address)){emailArmed=false;personal.rememberEmail(address);}
+        edited();if(replaceSuffix(ic,expected,address)){resetEmail();personal.rememberEmail(address);}
         scheduleRefresh();
     }
     private boolean personalAllowed(){return personal!=null&&!password&&!numeric&&!directEntry&&!privateLearning;}
@@ -621,13 +642,14 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         stopForEdit();
         InputConnection ic=getCurrentInputConnection();if(ic==null)return;
         if(emailArmed&&EmailMemory.tail(text).length()!=text.length())finishEmail(ic);
-        if("@".equals(text)&&emailAllowed())emailArmed=true;
+        if("@".equals(text)&&emailAllowed()){resetEmail();emailArmed=true;}
         boolean punctuation=text.length()==1&&".،,!?؟:؛".indexOf(text.charAt(0))>=0;
         String old=pendingWord,token=punctuation&&learnAllowed()&&!emailArmed?prefix():"";List<String> context=token.isEmpty()?Collections.emptyList():contextBefore(token);String tracked=manualTail;List<String> trackedContext=manualContext;edited();
         if(!old.isEmpty()&&punctuation){
             CharSequence before=ic.getTextBeforeCursor(old.length(),0);if(before!=null&&old.contentEquals(before))ic.deleteSurroundingText(1,0);
         }
         boolean committed=ic.commitText(text,1);
+        if(committed)captureEmail(ic);
         // A word before explicitly typed punctuation is finalized too.
         if(committed&&punctuation&&!token.isEmpty())learnPhrase(context,token);
         if(committed&&!punctuation&&learnAllowed()&&text.length()<=4&&(text.codePoints().anyMatch(Character::isLetter)||"‌".equals(text))){
@@ -730,7 +752,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(!wordDeleteEnabled()){delete();return;}
         if(count<=0)return;
         stopForEdit();InputConnection ic=getCurrentInputConnection();if(ic==null)return;
-        edited();emailArmed=false;
+        edited();resetEmail();
         CharSequence selected=ic.getSelectedText(0);
         if(selected!=null&&selected.length()>0){ic.commitText("",1);scheduleRefresh();return;}
         CharSequence text=ic.getTextBeforeCursor(2048,0);
@@ -746,6 +768,8 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private void delete(){
         stopForEdit();InputConnection ic=getCurrentInputConnection();if(ic==null)return;
         String old=pendingWord,original=pendingOriginal;List<LearningModel.Event> events=pendingEvents;boolean wasManual=!manualTail.isEmpty();edited();
+        // An explicit backspace must never resurrect a deleted address from the draft.
+        emailDraft.clear();
         if(!original.isEmpty()&&!old.isEmpty()&&replaceSuffix(ic,old,original)){
             undoLearning(events);if(learnAllowed())personal.rememberCorrection(original,original);rememberManualTail();scheduleRefresh();return;
         }
@@ -762,7 +786,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
                 }
             }else ic.deleteSurroundingTextInCodePoints(1,0);
         }
-        if(wasManual)rememberManualTail();scheduleRefresh();
+        captureEmail(ic);if(wasManual)rememberManualTail();scheduleRefresh();
     }
     private void enter(){
         stopForEdit();InputConnection ic=getCurrentInputConnection();EditorInfo info=getCurrentInputEditorInfo();if(ic==null)return;String token=prefix();finishEmail(ic);List<String> context=contextBefore(token);edited();
@@ -809,7 +833,9 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         }
         if(panel==KEYPAD){numberPadTools();return;}
         if((panel==LETTERS||panel==SYMBOLS)&&emailAllowed()&&pref("suggest",true)){
-            String typed=emailTail(getCurrentInputConnection());List<String> emails=personal.emailSuggestions(typed);
+            String typed=emailTail(getCurrentInputConnection());
+            if(emailArmed&&!typed.isEmpty()){InputConnection current=getCurrentInputConnection();CharSequence after=current==null?null:current.getTextAfterCursor(1,0);if(after!=null&&(after.length()==0||EmailMemory.tail(after).isEmpty()))emailDraft.observe(typed);}
+            List<String> emails=personal.emailSuggestions(typed);
             if(!emails.isEmpty()){
                 predictionRequest++;suggestions.removeAllViews();final int revision=typedRevision,field=generation;
                 for(String address:emails){
@@ -899,17 +925,18 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         return info.inputType==InputType.TYPE_NULL||(kind==InputType.TYPE_CLASS_TEXT&&(v==InputType.TYPE_TEXT_VARIATION_PASSWORD||v==InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD||v==InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))||(kind==InputType.TYPE_CLASS_NUMBER&&v==InputType.TYPE_NUMBER_VARIATION_PASSWORD);
     }
     @Override public void onStartInput(EditorInfo info,boolean restarting){
-        clearFind();emailArmed=false;flushManualTail();cancelRecording();clearPending();typedRevision++;hintStatus="";super.onStartInput(info,restarting);password=isPassword(info);privateLearning=info!=null&&(info.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;altOpen=false;
+        clearFind();if(!restarting){if(emailArmed&&emailAllowed())personal.rememberEmail(emailDraft.finish(null));resetEmail();}flushManualTail();cancelRecording();clearPending();typedRevision++;hintStatus="";super.onStartInput(info,restarting);password=isPassword(info);privateLearning=info!=null&&(info.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;altOpen=false;
         int kind=info==null?0:info.inputType&InputType.TYPE_MASK_CLASS;numeric=kind==InputType.TYPE_CLASS_NUMBER||kind==InputType.TYPE_CLASS_PHONE||kind==InputType.TYPE_CLASS_DATETIME;
         int variation=info==null?0:info.inputType&InputType.TYPE_MASK_VARIATION;
         directEntry=kind==InputType.TYPE_CLASS_TEXT && ((info.inputType&InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)!=0||variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_URI);
-        emailEditor=kind==InputType.TYPE_CLASS_TEXT&&(info.inputType&InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)==0&&(variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);
+        emailEditor=kind==InputType.TYPE_CLASS_TEXT&&(variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);
+        if(!emailAllowed())resetEmail();
         panel=numeric?KEYPAD:LETTERS;shift=false;capsLock=false;alternateSymbols=false;lastSpace=0;lastSelStart=lastSelEnd=-1;if(password||privateLearning||!pref("clipboard_history",false)){clipHistory.clear();capturedClip=false;}
     }
     @Override public void onStartInputView(EditorInfo info,boolean restarting){super.onStartInputView(info,restarting);password=isPassword(info);if(outer!=null)rebuild();autoCaps();}
     @Override public void onUpdateSelection(int oldStart,int oldEnd,int newStart,int newEnd,int candidatesStart,int candidatesEnd){
         super.onUpdateSelection(oldStart,oldEnd,newStart,newEnd,candidatesStart,candidatesEnd);
-        lastSelStart=newStart;lastSelEnd=newEnd;scheduleRefresh();
+        lastSelStart=newStart;lastSelEnd=newEnd;if(newStart==0&&newEnd==0&&oldStart>0)emailSelectionChanged();scheduleRefresh();
     }
     @Override public void onFinishInputView(boolean finishingInput){clearFind();finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInputView(finishingInput);}
     @Override public void onFinishInput(){clearFind();finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInput();}
