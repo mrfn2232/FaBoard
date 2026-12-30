@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1 (development)
+- Local email address suggestions from two characters, explicit selection, privacy controls and clearing.
+- Long-press period preselects the language-appropriate question mark; drag selects other marks.
+- English shift symbol row and selectable Classic or familiar phone-style keyboard layout; alternate symbols in the familiar English layout.
+- Optional word-at-a-time Backspace hold and repeat; left drag previews a word count and deletes on release; ordinary tap still removes a character or undoes autocorrection. Password and numeric inputs retain character deletion.
+
 ## 2.0
 - Public open-source release for the official GitHub repository.
 - Checked GitHub Releases updater: approximate 24-hour automatic checks, manual checks, optional notification and explicit download/install.
@@ -18,3 +24,4 @@
 
 ## 1.0.1 / 1.0
 - Direct inline offline voice typing; themes, Persian/English keyboard, emoji, glide, personal dictionary and contextual prediction; diacritic/alternative popup and long-press shortcuts.
+

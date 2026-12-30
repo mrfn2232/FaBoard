@@ -26,6 +26,8 @@ public final class SettingsActivity extends Activity {
         Ui.add(page,Ui.text(this,"تنظیمات FaBoard",27,p.ink,true),-2,20);
         Ui.add(page,Ui.button(this,"دیکشنری شخصی و یادگیری از نوشته‌ها",p.accent,p.accentText,()->startActivity(new android.content.Intent(this,DictionaryActivity.class))),50,12);
         toggle("یادگیری شخصی از تایپ‌های جدید (آفلاین)","learn",true);
+        toggle("پیشنهاد ایمیل‌های قبلی از دو نویسه (آفلاین)","email_suggest",true);
+        Ui.add(page,Ui.button(this,"پاک کردن حافظهٔ ایمیل‌ها",p.action,p.ink,()->new android.app.AlertDialog.Builder(this).setMessage("ایمیل‌های یادگرفته‌شده پاک شوند؟").setNegativeButton("لغو",null).setPositiveButton("پاک کردن",(dialog,which)->PersonalStore.get(this).clearEmails()).show()),42,8);
         Ui.add(page,Ui.text(this,"ظاهر و چیدمان",18,p.accent,true),-2,20);
         LinearLayout colors=Ui.row(this);String[] labels={"سیاه","سفید","آبی","سبز"},palettes={"black","white","blue","green"};int[] swatches={0xff202226,0xffffffff,0xff3c7dd2,0xff188168},fg={0xffeeeeee,0xff232832,0xffffffff,0xffffffff};
         for(int i=0;i<palettes.length;i++){final String selected=palettes[i];String label=(prefs.getString("color","green").equals(selected)?"✓ ":"")+labels[i];TextView tab=Ui.button(this,label,swatches[i],fg[i],()->{prefs.edit().putString("color",selected).apply();render();});Ui.weight(colors,tab,1,46,3);}
@@ -49,10 +51,23 @@ public final class SettingsActivity extends Activity {
         addChoice(side,"چپ","left");addChoice(side,"وسط","center");addChoice(side,"راست","right");Ui.add(page,side,-2,5);
         toggle("ردیف ایموجی‌های پرکاربرد","emoji_row",true);
         toggle("ردیف اعداد","number_row",true);
+        Ui.add(page,Ui.text(this,"مدل چینش کیبورد",15,p.ink,true),-2,10);
+        RadioGroup layouts=new RadioGroup(this);layouts.setOrientation(RadioGroup.VERTICAL);
+        for(boolean familiar:new boolean[]{false,true}){
+            RadioButton radio=new RadioButton(this);radio.setId(View.generateViewId());
+            radio.setText(familiar?"چینش آشنا (سبک گوشی سامسونگ)":"FaBoard Classic");
+            radio.setTextColor(p.ink);radio.setTextSize(16);
+            radio.setButtonTintList(android.content.res.ColorStateList.valueOf(p.accent));
+            layouts.addView(radio);
+            radio.setChecked(prefs.getBoolean("compact_layout",false)==familiar);
+            radio.setOnClickListener(v->{prefs.edit().putBoolean("compact_layout",familiar).apply();});
+        }
+        Ui.add(page,layouts,-2,4);
         toggle("در ۱۲۳ صفحهٔ عددی اختصاصی باز شود","last_number_pad",false);
         toggle("ارقام فارسی در صفحهٔ عددی","pad_persian_digits",false);
         toggle("نمایش راهنمای نگه‌داشتن کلید","key_hint",true);
         Ui.add(page,Ui.text(this,"تایپ و بازخورد",18,p.accent,true),-2,22);
+        toggle("حذف کلمه با نگه‌داشتن یا کشیدن کلید ⌫ به چپ","word_delete",true);
         toggle("تایپ با کشیدن انگشت روی حروف","glide",true);
         toggle("نمایش مسیر حرکت انگشت","trail",true);
         toggle("پیشنهاد کلمات آفلاین","suggest",true);
@@ -64,11 +79,11 @@ public final class SettingsActivity extends Activity {
         toggle("مکث پخش صدا هنگام دیکته","pause_media",true);
         Ui.add(page,Ui.text(this,"تایپ کشیدنی در نسخهٔ اولیهٔ موتور FaBoard است. ممکن است پیشنهاد مناسب همیشه اول نباشد؛ سه گزینه نمایش داده می‌شوند.",14,p.muted,false),-2,12);
         Ui.add(page,Ui.button(this,"بازگردانی تنظیمات ظاهری و تایپ",p.action,p.ink,()->{
-            SharedPreferences.Editor e=prefs.edit();for(String k:new String[]{"theme","color","key_height","key_font","width","side","emoji_row","number_row","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"})e.remove(k);e.apply();render();
+            SharedPreferences.Editor e=prefs.edit();for(String k:new String[]{"theme","color","key_height","key_font","width","side","emoji_row","number_row","compact_layout","word_delete","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"})e.remove(k);e.apply();render();
         }),48,18);
         Ui.add(page,Ui.text(this,"یادگیری واژه‌ها، ارتباط آن‌ها و اصلاح‌های انتخابی فقط روی گوشی انجام می‌شود. در فیلدهای خصوصی غیرفعال است. می‌توانی آن را خاموش و داده‌ها را در دیکشنری شخصی پاک کنی.",13,p.muted,false),-2,14);
         Ui.add(page,Ui.button(this,"به‌روزرسانی برنامه",p.accent,p.accentText,()->startActivity(new android.content.Intent(this,UpdateActivity.class))),48,16);
-        Ui.add(page,Ui.text(this,"نسخه ۲.۰ · پردازش آفلاین؛ اینترنت فقط برای به‌روزرسانی",12,p.muted,false),-2,18);
+        Ui.add(page,Ui.text(this,"نسخه ۲.۱ · پردازش آفلاین؛ اینترنت فقط برای به‌روزرسانی",12,p.muted,false),-2,18);
     }
     private void addChoice(LinearLayout row,String label,String value){
         boolean selected=prefs.getString("side","center").equals(value);
@@ -85,3 +100,4 @@ public final class SettingsActivity extends Activity {
         s.setChecked(prefs.getBoolean(key,fallback));s.setOnCheckedChangeListener((b,v)->prefs.edit().putBoolean(key,v).apply());Ui.add(page,s,48,4);
     }
 }
+

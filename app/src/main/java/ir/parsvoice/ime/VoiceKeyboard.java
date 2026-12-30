@@ -44,7 +44,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private String voiceStatusText="";
     private KeyboardPrefs.Palette p;
     private boolean english,recording,finishing,password,numeric,directEntry,privateLearning,shift,capsLock,alternateSymbols,altOpen;
-    private boolean popupBackConsumed;
+    private boolean popupBackConsumed,emailEditor,emailArmed;
     private int panel=LETTERS,emojiCategory=-1,generation;
     private volatile int typedRevision;
     private long predictionRequest;
@@ -163,10 +163,24 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         board=new GestureBoard(this,p,this);Ui.add(content,board,-2,0);
         if(panel==SYMBOLS){renderSymbols();return;}
         if(panel==KEYPAD){renderNumberPad();return;}
-        if(pref("number_row",true))addLetters(english?"1 2 3 4 5 6 7 8 9 0":"۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹ ۰",false,false,Math.max(31,height()-8));
+        if(pref("number_row",true)){
+            if(english){
+                List<GestureBoard.Key> numbers=new ArrayList<>();
+                String[] signs="! @ # $ % ^ & * ( )".split(" ");
+                for(int j=0;j<10;j++){
+                    String digit=String.valueOf((j+1)%10),value=shift||capsLock?signs[j]:digit;
+                    GestureBoard.Key k=letter(value,false,null);k.baseValue=digit;k.shiftedValue=signs[j];numbers.add(k);
+                }
+                add(numbers,Math.max(31,height()-8));
+            }else addLetters("۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹ ۰",false,false,Math.max(31,height()-8));
+        }
         if(english){
             addLetters("q w e r t y u i o p",true,true,height());
-            addLetters("a s d f g h j k l",true,false,height());
+            if(pref("compact_layout",false)){
+                List<GestureBoard.Key> middle=new ArrayList<>();
+                for(String c:"a s d f g h j k l".split(" "))middle.add(letter(c,true,null));
+                board.addRow(middle,height(),font(),pref("key_hint",true),0.9f);
+            }else addLetters("a s d f g h j k l",true,false,height());
             List<GestureBoard.Key> row=new ArrayList<>();row.add(action(capsLock?"⇪":shift?"⬆":"⇧","#SHIFT",1.25f,shift||capsLock));
             for(String c:"z x c v b n m".split(" "))row.add(letter(c,true,null));
             row.add(action("⌫","#DEL",1.3f,false));add(row,height());
@@ -175,14 +189,14 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             addLetters("ش س ی ب ل ا ت ن م ک گ",true,false,height());
             List<GestureBoard.Key> row=new ArrayList<>();
             for(String c:"ظ ط ژ ز ر ذ د پ و چ".split(" "))row.add(letter(c,true,null));
-            row.add(action("⌫","#DEL",1.25f,false));add(row,height());
+            row.add(action("⌫","#DEL",pref("compact_layout",false)?1.6f:1.25f,false));add(row,height());
         }
         addBottom(false);
     }
     private GestureBoard.Key action(String label,String value,float weight,boolean accent){return new GestureBoard.Key(label,value,weight,false,true,accent);}
     private GestureBoard.Key letter(String c,boolean isLetter,String hint){
         String value=english&&isLetter&&(shift||capsLock)?c.toUpperCase(Locale.ROOT):c;
-        return new GestureBoard.Key(value,value,1,isLetter,false,false,KeyAlternatives.options(c,hint));
+        return new GestureBoard.Key(value,value,1,isLetter,false,false,".".equals(c)?KeyAlternatives.period(english):KeyAlternatives.options(c,hint));
     }
     private void addLetters(String letters,boolean isLetter,boolean top,int h){
         List<GestureBoard.Key> row=new ArrayList<>();String[] a=letters.split(" ");
@@ -192,12 +206,16 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private void add(List<GestureBoard.Key> keys,int h){board.addRow(keys,h,font(),pref("key_hint",true));}
     private void addBottom(boolean symbols){
         List<GestureBoard.Key> row=new ArrayList<>();
+        boolean compact=pref("compact_layout",false);
         row.add(action("🎙","#MIC",1.05f,!password&&!numeric));
         row.add(action(symbols?(english?"ABC":"ا‌ب‌پ"):(english?"?123":"۱۲۳؟"),"#SYM",1.30f,true));
         row.add(symbols?action(english?"1234":"۱۲۳۴","#NUMPAD",1.12f,false):action("🌐","#LANG",0.93f,false));
-        row.add(new GestureBoard.Key(english?",":"،",english?",":"،",0.80f,false,true,false,"؛","!","؟"));
-        row.add(action("","#SPACE",2.75f,false));
-        row.add(new GestureBoard.Key(".", ".",0.87f,false,false,false,KeyAlternatives.options(".",null)));
+        if(compact&&english&&symbols&&alternateSymbols)row.add(letter("<",false,null));
+        else row.add(new GestureBoard.Key(english?",":"،",english?",":"،",0.80f,false,true,false,"؛","!","؟"));
+        row.add(action("","#SPACE",compact?3.25f:2.75f,false));
+        if(compact&&english&&symbols&&alternateSymbols)row.add(letter(">",false,null));
+        else row.add(new GestureBoard.Key(".", ".",0.87f,false,false,false,KeyAlternatives.period(english)));
+
         if(!english)row.add(action("‌|‌","#ZWNJ",0.77f,false));
         row.add(action(enterLabel(),"#ENTER",1.18f,true));
         add(row,height()+1);updateMic();
@@ -207,6 +225,13 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         switch(info.imeOptions&EditorInfo.IME_MASK_ACTION){case EditorInfo.IME_ACTION_SEARCH:return "⌕";case EditorInfo.IME_ACTION_SEND:return "➤";case EditorInfo.IME_ACTION_NEXT:return "→";case EditorInfo.IME_ACTION_DONE:return "✓";default:return "↵";}
     }
     private void renderSymbols(){
+        if(english&&alternateSymbols&&pref("compact_layout",false)){
+            addLetters("~ ` | • √ π ÷ × § ∆",false,false,height());
+            addLetters("€ ¥ $ ¢ ^ ° = { } \\",false,false,height());
+            List<GestureBoard.Key> special=new ArrayList<>();special.add(action("?123","#MORE",1.35f,false));
+            for(String c:"% © ® ™ ✓ [ ]".split(" "))special.add(letter(c,false,null));
+            special.add(action("⌫","#DEL",1.3f,false));add(special,height());addBottom(true);return;
+        }
         addLetters(english?"1 2 3 4 5 6 7 8 9 0":"۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹ ۰",false,false,height());
         addLetters(alternateSymbols?"~ ` | • √ π ÷ × ¶ ∆":"@ # $ % & - + ( ) /",false,false,height());
         addLetters(alternateSymbols?"© ® ™ ✓ € £ ¥ ¢ ° ≈":"* \" ' : ; ! ? = _",false,false,height());
@@ -244,7 +269,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         bottom.add(padAction("!?#","#SYMBOLS_ONLY",0.93f));
         bottom.add(padDigit(0,fa));
         String decimal=NumberLayout.decimal(fa);
-        bottom.add(new GestureBoard.Key(decimal,decimal,0.85f,false,false,false,KeyAlternatives.options(".",null)));
+        bottom.add(new GestureBoard.Key(decimal,decimal,0.85f,false,false,false,KeyAlternatives.period(english)));
         bottom.add(padAction("=","=",0.8f));
         bottom.add(padAction("␣","#SPACE",0.8f));
         bottom.add(action(enterLabel(),"#ENTER",1.10f,true));
@@ -353,7 +378,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         }
     }
     @Override public void longPress(GestureBoard.Key k){
-        if("#DEL".equals(k.value)){delete();return;}
+        if("#DEL".equals(k.value)){if(wordDeleteEnabled())deleteWords(1);else delete();return;}
         if("#SPACE".equals(k.value)||"#LANG".equals(k.value)){picker();return;}
         if(k.alternatives.length==0){tap(k);return;}
         if(k.alternatives.length==1){alternative(k.alternatives[0]);return;}
@@ -395,7 +420,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     }
     @Override public boolean glideEnabled(){return panel==LETTERS&&!password&&!numeric&&!directEntry&&pref("glide",true);}
     @Override public void cursor(int delta){
-        stopForEdit();flushManualTail();edited();for(int i=0;i<Math.abs(delta);i++)sendDownUpKeyEvents(delta>0?KeyEvent.KEYCODE_DPAD_RIGHT:KeyEvent.KEYCODE_DPAD_LEFT);scheduleRefresh();
+        stopForEdit();finishEmail(getCurrentInputConnection());flushManualTail();edited();for(int i=0;i<Math.abs(delta);i++)sendDownUpKeyEvents(delta>0?KeyEvent.KEYCODE_DPAD_RIGHT:KeyEvent.KEYCODE_DPAD_LEFT);scheduleRefresh();
     }
     @Override public void glide(List<Lexicon.Pt> points,Map<Character,Lexicon.Pt> keyCenters,String literal){
         stopForEdit();
@@ -414,6 +439,23 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
                 commitGlide(options);
             });
         });
+    }
+    private boolean emailAllowed(){return personal!=null&&!password&&!numeric&&!privateLearning&&(!directEntry||emailEditor)&&pref("learn",true)&&pref("email_suggest",true);}
+    private String emailTail(InputConnection ic){
+        if(ic==null||password||numeric||privateLearning)return "";
+        CharSequence selected=ic.getSelectedText(0);if(selected!=null&&selected.length()>0)return "";
+        return EmailMemory.tail(ic.getTextBeforeCursor(256,0));
+    }
+    private void finishEmail(InputConnection ic){
+        if(emailArmed&&emailAllowed())personal.rememberEmail(emailTail(ic));
+        emailArmed=false;
+    }
+    private void chooseEmail(String address,String expected,int revision,int field){
+        if(!emailAllowed()||revision!=typedRevision||field!=generation||!pref("suggest",true))return;
+        stopForEdit();InputConnection ic=getCurrentInputConnection();
+        if(ic==null||!expected.equals(emailTail(ic))||!personal.emailSuggestions(expected).contains(address))return;
+        edited();if(replaceSuffix(ic,expected,address)){emailArmed=false;personal.rememberEmail(address);}
+        scheduleRefresh();
     }
     private boolean personalAllowed(){return personal!=null&&!password&&!numeric&&!directEntry&&!privateLearning;}
     private boolean learnAllowed(){return personalAllowed()&&pref("learn",true);}
@@ -465,7 +507,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     }
     private void rememberManualTail(){
         manualTail="";manualContext=Collections.emptyList();
-        if(!learnAllowed())return;
+        if(!learnAllowed()||emailArmed)return;
         String token=prefix();
         if(LearningModel.validWord(token)){manualTail=token;manualContext=contextBefore(token);}
     }
@@ -480,8 +522,10 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private void insertText(String text){
         stopForEdit();
         InputConnection ic=getCurrentInputConnection();if(ic==null)return;
+        if(emailArmed&&EmailMemory.tail(text).length()!=text.length())finishEmail(ic);
+        if("@".equals(text)&&emailAllowed())emailArmed=true;
         boolean punctuation=text.length()==1&&".،,!?؟:؛".indexOf(text.charAt(0))>=0;
-        String old=pendingWord,token=punctuation&&learnAllowed()?prefix():"";List<String> context=token.isEmpty()?Collections.emptyList():contextBefore(token);String tracked=manualTail;List<String> trackedContext=manualContext;edited();
+        String old=pendingWord,token=punctuation&&learnAllowed()&&!emailArmed?prefix():"";List<String> context=token.isEmpty()?Collections.emptyList():contextBefore(token);String tracked=manualTail;List<String> trackedContext=manualContext;edited();
         if(!old.isEmpty()&&punctuation){
             CharSequence before=ic.getTextBeforeCursor(old.length(),0);if(before!=null&&old.contentEquals(before))ic.deleteSurroundingText(1,0);
         }
@@ -496,9 +540,10 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         scheduleRefresh();
     }
     private String prefix(){
-        if(password||numeric||directEntry)return "";InputConnection ic=getCurrentInputConnection();if(ic==null)return "";
+        if(password||numeric||directEntry||emailArmed)return "";InputConnection ic=getCurrentInputConnection();if(ic==null)return "";
         CharSequence selected=ic.getSelectedText(0);if(selected!=null&&selected.length()>0)return "";
         CharSequence text=ic.getTextBeforeCursor(64,0);if(text==null)return "";
+        if(EmailMemory.tail(text).contains("@"))return "";
         java.util.regex.Matcher m=WORD_END.matcher(text);return m.find()?m.group():"";
     }
     private List<Lexicon.Correction> correctionOptions(String token,List<String> context,Lexicon l,boolean language,boolean learning){
@@ -530,12 +575,13 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         long now=SystemClock.uptimeMillis(),previous=lastSpace;
         // A single short snapshot before the boundary supplies both the word and its context.
         // Never run dictionary ranking or personalized prediction before committing the space.
-        final boolean normal=panel==LETTERS&&!password&&!numeric&&!directEntry;
+        final boolean emailInProgress=emailArmed;finishEmail(ic);
+        final boolean normal=panel==LETTERS&&!password&&!numeric&&!directEntry&&!emailInProgress;
         CharSequence before=normal?ic.getTextBeforeCursor(200,0):null;
         String left=before==null?"":before.toString();
         boolean selected=lastSelStart>=0&&lastSelEnd>=0&&lastSelStart!=lastSelEnd;
         java.util.regex.Matcher m=WORD_END.matcher(left);
-        final String token=normal&&!selected&&m.find()?m.group():"";
+        final String token=normal&&!selected&&!EmailMemory.tail(left).contains("@")&&m.find()?m.group():"";
         final List<String> context=personalAllowed()&&!token.isEmpty()?LearningModel.tailWords(left.substring(0,left.length()-token.length())):Collections.emptyList();
         edited();
         if(normal&&pref("double_space",true)&&previous>0&&now-previous<650&&token.isEmpty()&&left.length()>=2&&left.endsWith(" ")&&Character.isLetterOrDigit(left.charAt(left.length()-2))){
@@ -580,6 +626,24 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             });
         });
     }
+    @Override public boolean wordDeleteEnabled(){return !password&&!numeric&&pref("word_delete",true);}
+    @Override public void deleteWords(int count){
+        if(!wordDeleteEnabled()){delete();return;}
+        if(count<=0)return;
+        stopForEdit();InputConnection ic=getCurrentInputConnection();if(ic==null)return;
+        edited();emailArmed=false;
+        CharSequence selected=ic.getSelectedText(0);
+        if(selected!=null&&selected.length()>0){ic.commitText("",1);scheduleRefresh();return;}
+        CharSequence text=ic.getTextBeforeCursor(2048,0);
+        if(text!=null&&text.length()>0){
+            final String before=text.toString();
+            android.icu.text.BreakIterator breaks=android.icu.text.BreakIterator.getCharacterInstance(Locale.ROOT);
+            breaks.setText(before);
+            int length=WordDeletion.length(before,count,breaks::preceding);
+            if(length>0)ic.deleteSurroundingText(length,0);
+        }
+        scheduleRefresh();
+    }
     private void delete(){
         stopForEdit();InputConnection ic=getCurrentInputConnection();if(ic==null)return;
         String old=pendingWord,original=pendingOriginal;List<LearningModel.Event> events=pendingEvents;boolean wasManual=!manualTail.isEmpty();edited();
@@ -602,7 +666,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(wasManual)rememberManualTail();scheduleRefresh();
     }
     private void enter(){
-        stopForEdit();InputConnection ic=getCurrentInputConnection();EditorInfo info=getCurrentInputEditorInfo();if(ic==null)return;String token=prefix();List<String> context=contextBefore(token);edited();
+        stopForEdit();InputConnection ic=getCurrentInputConnection();EditorInfo info=getCurrentInputEditorInfo();if(ic==null)return;String token=prefix();finishEmail(ic);List<String> context=contextBefore(token);edited();
         int action=info==null?EditorInfo.IME_ACTION_NONE:info.imeOptions&EditorInfo.IME_MASK_ACTION;
         boolean committed=info!=null&&(info.imeOptions&EditorInfo.IME_FLAG_NO_ENTER_ACTION)==0&&action>EditorInfo.IME_ACTION_NONE?ic.performEditorAction(action):ic.commitText("\n",1);
         if(committed&&!token.isEmpty())learnPhrase(context,token);scheduleRefresh();autoCaps();
@@ -626,6 +690,17 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(password){displayHint("ورودی خصوصی");return;}
         if(!hintStatus.isEmpty()){displayHint(hintStatus);return;}
         if(panel==KEYPAD){numberPadTools();return;}
+        if((panel==LETTERS||panel==SYMBOLS)&&emailAllowed()&&pref("suggest",true)){
+            String typed=emailTail(getCurrentInputConnection());List<String> emails=personal.emailSuggestions(typed);
+            if(!emails.isEmpty()){
+                predictionRequest++;suggestions.removeAllViews();final int revision=typedRevision,field=generation;
+                for(String address:emails){
+                    TextView t=btn(address,p.chip,p.ink,()->chooseEmail(address,typed,revision,field));
+                    t.setTextSize(13);t.setMaxLines(2);t.setContentDescription(address);Ui.weight(suggestions,t,1,36,2);
+                }return;
+            }
+            if(typed.indexOf('@')>=0){predictionRequest++;displayHint(english?"Email":"ایمیل");return;}
+        }
         if(panel!=LETTERS||numeric||directEntry||!pref("suggest",true)){displayHint(english?"English • Offline":"فارسی • آفلاین");return;}
         if(!pendingWord.isEmpty()){
             InputConnection ic=getCurrentInputConnection();CharSequence b=ic==null?null:ic.getTextBeforeCursor(pendingWord.length(),0);
@@ -699,10 +774,11 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         return info.inputType==InputType.TYPE_NULL||(kind==InputType.TYPE_CLASS_TEXT&&(v==InputType.TYPE_TEXT_VARIATION_PASSWORD||v==InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD||v==InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))||(kind==InputType.TYPE_CLASS_NUMBER&&v==InputType.TYPE_NUMBER_VARIATION_PASSWORD);
     }
     @Override public void onStartInput(EditorInfo info,boolean restarting){
-        flushManualTail();cancelRecording();clearPending();typedRevision++;hintStatus="";super.onStartInput(info,restarting);password=isPassword(info);privateLearning=info!=null&&(info.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;altOpen=false;
+        emailArmed=false;flushManualTail();cancelRecording();clearPending();typedRevision++;hintStatus="";super.onStartInput(info,restarting);password=isPassword(info);privateLearning=info!=null&&(info.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;altOpen=false;
         int kind=info==null?0:info.inputType&InputType.TYPE_MASK_CLASS;numeric=kind==InputType.TYPE_CLASS_NUMBER||kind==InputType.TYPE_CLASS_PHONE||kind==InputType.TYPE_CLASS_DATETIME;
         int variation=info==null?0:info.inputType&InputType.TYPE_MASK_VARIATION;
         directEntry=kind==InputType.TYPE_CLASS_TEXT && ((info.inputType&InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)!=0||variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_URI);
+        emailEditor=kind==InputType.TYPE_CLASS_TEXT&&(info.inputType&InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)==0&&(variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);
         panel=numeric?KEYPAD:LETTERS;shift=false;capsLock=false;alternateSymbols=false;lastSpace=0;lastSelStart=lastSelEnd=-1;
     }
     @Override public void onStartInputView(EditorInfo info,boolean restarting){super.onStartInputView(info,restarting);password=isPassword(info);if(outer!=null)rebuild();autoCaps();}
@@ -710,9 +786,9 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         super.onUpdateSelection(oldStart,oldEnd,newStart,newEnd,candidatesStart,candidatesEnd);
         lastSelStart=newStart;lastSelEnd=newEnd;scheduleRefresh();
     }
-    @Override public void onFinishInputView(boolean finishingInput){flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInputView(finishingInput);}
-    @Override public void onFinishInput(){flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInput();}
-    @Override public void onWindowHidden(){flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);super.onWindowHidden();}
+    @Override public void onFinishInputView(boolean finishingInput){finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInputView(finishingInput);}
+    @Override public void onFinishInput(){finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInput();}
+    @Override public void onWindowHidden(){finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);super.onWindowHidden();}
     @Override public void onDestroy(){flushManualTail();cancelRecording();main.removeCallbacksAndMessages(null);KeyboardPrefs.of(this).unregisterOnSharedPreferenceChangeListener(prefListener);typedRevision++;if(lexWorker!=null&&!lexWorker.isShutdown()){lexWorker.execute(()->{if(personal!=null)personal.flush();});lexWorker.shutdown();}else if(personal!=null)personal.flush();if(engine!=null)engine.close();super.onDestroy();}
     private void updateMic(){
         if(board!=null)board.setMicState(recording,finishing);
@@ -829,3 +905,4 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         });
     }
 }
+

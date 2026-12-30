@@ -14,6 +14,8 @@ final class GestureBoard extends FrameLayout {
     interface Listener {
         void tap(Key k);
         void longPress(Key k);
+        void deleteWords(int count);
+        boolean wordDeleteEnabled();
         void alternative(String value);
         void beforeOptions();
         void glide(List<Lexicon.Pt> points,Map<Character,Lexicon.Pt> keyCenters,String literal);
@@ -22,7 +24,7 @@ final class GestureBoard extends FrameLayout {
         boolean glideEnabled();
     }
     static final class Key {
-        String label,value; final boolean letter,action; boolean accent;final String[] alternatives;final float weight;
+        String label,value; String shiftedValue,baseValue; final boolean letter,action; boolean accent;final String[] alternatives;final float weight;
         Key(String label,String value,float weight,boolean letter,boolean action,boolean accent,String...alts){
             this.label=label;this.value=value;this.weight=weight;this.letter=letter;this.action=action;this.accent=accent;alternatives=alts;
         }
@@ -40,6 +42,10 @@ final class GestureBoard extends FrameLayout {
                 String sample=k.alternatives[0];if(sample.length()==1&&Character.getType(sample.charAt(0))==Character.NON_SPACING_MARK)sample="◌"+sample;TextView hint=Ui.text(c,sample,10,p.muted,false);hint.setGravity(Gravity.TOP|Gravity.END);hint.setPadding(0,Ui.dp(c,1),Ui.dp(c,4),0);hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);addView(hint,new FrameLayout.LayoutParams(-1,-1));
             }
         }
+        void deletionPreview(int count){
+            if(!"#DEL".equals(key.value))return;
+            label.setText(count>0?"×"+count:key.label);
+        }
         void setMicState(boolean recording,boolean finishing){
             if(!"#MIC".equals(key.value))return;
             micActive=recording;micFinishing=finishing;
@@ -54,7 +60,8 @@ final class GestureBoard extends FrameLayout {
             else setBackground(Ui.bg(color,9,getContext()));
         }
         void shift(boolean upper,boolean locked){
-            if(key.letter){key.value=upper?key.value.toUpperCase(Locale.ROOT):key.value.toLowerCase(Locale.ROOT);key.label=key.value;label.setText(key.label);setContentDescription(key.label);}
+            if(key.shiftedValue!=null){key.value=upper?key.shiftedValue:key.baseValue;key.label=key.value;label.setText(key.label);setContentDescription(key.label);}
+            else if(key.letter){key.value=upper?key.value.toUpperCase(Locale.ROOT):key.value.toLowerCase(Locale.ROOT);key.label=key.value;label.setText(key.label);setContentDescription(key.label);}
             else if("#SHIFT".equals(key.value)){key.accent=upper;key.label=locked?"⇪":upper?"⬆":"⇧";label.setText(key.label);label.setTextColor(upper?palette.accentText:palette.ink);highlight(false);}
         }
     }
@@ -66,36 +73,43 @@ final class GestureBoard extends FrameLayout {
     private String[] popupValues;
     private final List<TextView> popupCells=new ArrayList<>();
     private int popupSelected=-1;
-    private boolean popupFromHold,popupEntered,popupSwallow;
+    private boolean popupFromHold,popupEntered,popupSwallow,popupDefault;
 
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final List<Lexicon.Pt> points=new ArrayList<>();
     private final StringBuilder hit=new StringBuilder();
     private final Paint trailPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private Tile down,hover;
-    private boolean moved,longDone,sweeping,spaceDrag;
+    private boolean moved,longDone,sweeping,spaceDrag,deleteDrag;
+    private int deleteCount;
     private float startX,startY,cursorX,unit=1;
     private final FastTouch touch=new FastTouch();
     private final Runnable hold=new Runnable(){public void run(){
         if(down==null||moved||sweeping||spaceDrag)return;
         longDone=true;listener.feedback(down);
         if(needsPopup(down.key))openPopup(down,true);else listener.longPress(down.key);
-        if("#DEL".equals(down.key.value))handler.postDelayed(repeat,65);
+        if("#DEL".equals(down.key.value))handler.postDelayed(repeat,listener.wordDeleteEnabled()?WordDeletion.REPEAT_MS:65);
     }};
-    private final Runnable repeat=new Runnable(){public void run(){if(down!=null&&longDone&&!moved){listener.tap(down.key);handler.postDelayed(this,65);}}};
+    private final Runnable repeat=new Runnable(){public void run(){if(down!=null&&longDone&&!moved){
+        boolean word=listener.wordDeleteEnabled();
+        if(word)listener.deleteWords(1);else listener.tap(down.key);
+        handler.postDelayed(this,word?WordDeletion.REPEAT_MS:65);
+    }}};
     GestureBoard(Context c,KeyboardPrefs.Palette p,Listener l){
         super(c);listener=l;palette=p;setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         rows=Ui.column(c);rows.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);addView(rows,new FrameLayout.LayoutParams(-1,-2));
         trailPaint.setStyle(Paint.Style.STROKE);trailPaint.setStrokeWidth(Ui.dp(c,4));trailPaint.setStrokeCap(Paint.Cap.ROUND);trailPaint.setStrokeJoin(Paint.Join.ROUND);trailPaint.setColor(p.trail);trailPaint.setAlpha(210);
     }
-    void addRow(List<Key> row,int height,int font,boolean hints){
+    void addRow(List<Key> row,int height,int font,boolean hints){addRow(row,height,font,hints,1f);}
+    void addRow(List<Key> row,int height,int font,boolean hints,float widthFraction){
         LinearLayout line=Ui.row(getContext());line.setGravity(Gravity.CENTER);
         for(Key k:row){
             Tile v=new Tile(getContext(),k,palette,k.action?Math.min(font,18):font,hints);
             v.setOnClickListener(w->{listener.feedback(v);listener.tap(k);});v.setOnLongClickListener(w->{listener.feedback(v);if(needsPopup(k))openPopup(v,false);else listener.longPress(k);return true;});
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,Ui.dp(getContext(),height),k.weight);lp.setMargins(Ui.dp(getContext(),2),Ui.dp(getContext(),2),Ui.dp(getContext(),2),Ui.dp(getContext(),2));line.addView(v,lp);tiles.add(v);
         }
-        rows.addView(line,new LinearLayout.LayoutParams(-1,-2));
+        int width=widthFraction>=1f?-1:Math.round(getContext().getResources().getDisplayMetrics().widthPixels*KeyboardPrefs.value(getContext(),"width",100)/100f*widthFraction);
+        LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(width,-2);rowParams.gravity=Gravity.CENTER_HORIZONTAL;rows.addView(line,rowParams);
     }
     private Rect rect(Tile tile){Rect r=new Rect();tile.getDrawingRect(r);offsetDescendantRectToMyCoords(tile,r);return r;}
     void setEnglishShift(boolean upper,boolean locked){for(Tile tile:tiles)tile.shift(upper,locked);}
@@ -153,13 +167,15 @@ final class GestureBoard extends FrameLayout {
             lp.leftMargin=popupGrid.cellLeft(i)+inset;lp.topMargin=popupGrid.cellTop(i)+inset;panel.addView(t,lp);
         }
         rows.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        popupDefault=fromHold&&KeyAlternatives.defaultPeriod(anchor.key.value);
+        if(popupDefault){selectPopup(0);popupEntered=false;}
         popupLayer.announceForAccessibility("حرف یا علامت دلخواه را انتخاب کنید");
         invalidate();
     }
     boolean hasOptions(){return popupLayer!=null;}
     void dismissOptions(){
         if(popupLayer!=null){removeView(popupLayer);popupLayer=null;}
-        popupGrid=null;popupValues=null;popupSelected=-1;popupCells.clear();popupFromHold=false;popupEntered=false;popupSwallow=false;
+        popupGrid=null;popupValues=null;popupSelected=-1;popupCells.clear();popupFromHold=false;popupEntered=false;popupSwallow=false;popupDefault=false;
         rows.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);invalidate();
     }
     private void selectPopup(int index){
@@ -188,10 +204,11 @@ final class GestureBoard extends FrameLayout {
         if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){dismissOptions();clear();return true;}
         int ix=ev.findPointerIndex(touch.active());if(ix<0){dismissOptions();clear();return true;}
         int index=popupGrid.indexAt(ev.getX(ix),ev.getY(ix));
-        if(action==MotionEvent.ACTION_MOVE){selectPopup(index);return true;}
+        if(action==MotionEvent.ACTION_MOVE){if(index>=0||!popupDefault||popupEntered)selectPopup(index);return true;}
         if(action==MotionEvent.ACTION_UP){
             boolean keep=popupFromHold&&!popupEntered&&index<0;
             if(index>=0){choosePopup(index);return true;}
+            if(popupDefault&&!popupEntered){choosePopup(0);return true;}
             if(keep){clear();popupFromHold=false;selectPopup(-1);}
             else{dismissOptions();clear();}
             return true;
@@ -201,11 +218,15 @@ final class GestureBoard extends FrameLayout {
     private boolean beginTouch(MotionEvent ev,int ix){
         clear();down=hitAt(ev.getX(ix),ev.getY(ix));if(down==null)return false;
         touch.begin(ev.getPointerId(ix));startX=cursorX=ev.getX(ix);startY=ev.getY(ix);unit=Math.max(1,getWidth()/11f);
-        updateHover(down);if(down.key.letter)point(startX,startY);handler.postDelayed(hold,420);return true;
+        updateHover(down);if(down.key.letter)point(startX,startY);handler.postDelayed(hold,"#DEL".equals(down.key.value)&&listener.wordDeleteEnabled()?WordDeletion.HOLD_MS:420);return true;
     }
     private void finishTouch(float x,float y,boolean rollover){
         if(down==null)return;
         Tile original=down,last=rollover?down:hitAt(x,y);
+        if(deleteDrag||(!longDone&&"#DEL".equals(original.key.value)&&listener.wordDeleteEnabled()&&(WordDeletion.dragCount(x-startX,y-startY,unit)>0||Math.abs(x-startX)>unit*.7f||Math.abs(y-startY)>unit*.8f))){
+            int count=WordDeletion.dragCount(x-startX,y-startY,unit);
+            clear();if(count>0){listener.feedback(original);listener.deleteWords(count);}return;
+        }
         boolean didGlide=sweeping&&!longDone,doTap=!spaceDrag&&!longDone;
         if(didGlide)point(x,y);
         String literal=hit.toString();List<Lexicon.Pt> route=didGlide?new ArrayList<>(points):Collections.emptyList();
@@ -228,7 +249,7 @@ final class GestureBoard extends FrameLayout {
         if(action==MotionEvent.ACTION_POINTER_DOWN){
             // Two-thumb rollover: finalize the first tap in down order, then track the second.
             // A real glide or horizontal cursor gesture keeps ownership until its finger is lifted.
-            if(down!=null&&(sweeping||spaceDrag))return true;
+            if(down!=null&&(sweeping||spaceDrag||deleteDrag))return true;
             if(down!=null){int old=ev.findPointerIndex(touch.active());finishTouch(old>=0?ev.getX(old):startX,old>=0?ev.getY(old):startY,true);}
             if(isAttachedToWindow())beginTouch(ev,index);
             return true;
@@ -244,7 +265,14 @@ final class GestureBoard extends FrameLayout {
         if(action==MotionEvent.ACTION_MOVE){
             if(longDone)return true;
             float dx=x-startX,dy=y-startY;
-            if("#SPACE".equals(down.key.value)){
+            if("#DEL".equals(down.key.value)&&listener.wordDeleteEnabled()){
+                int count=WordDeletion.dragCount(dx,dy,unit);
+                if(deleteDrag||count>0||Math.abs(dx)>unit*.7f||Math.abs(dy)>unit*.8f){
+                    deleteDrag=true;moved=true;handler.removeCallbacks(hold);handler.removeCallbacks(repeat);
+                    if(count!=deleteCount){deleteCount=count;down.deletionPreview(count);}
+                    updateHover(down);return true;
+                }
+            }else if("#SPACE".equals(down.key.value)){
                 if(!spaceDrag&&FastTouch.spaceDrag(dx,dy,unit)){moved=true;spaceDrag=true;handler.removeCallbacks(hold);}
                 else if(!spaceDrag&&Math.abs(dy)>unit*.33f)handler.removeCallbacks(hold);
             }else if(!moved&&Math.hypot(dx,dy)>unit*.50f){
@@ -262,8 +290,8 @@ final class GestureBoard extends FrameLayout {
         return true;
     }
     private void clear(){
-        handler.removeCallbacks(hold);handler.removeCallbacks(repeat);updateHover(null);down=null;touch.clear();
-        moved=longDone=sweeping=spaceDrag=false;points.clear();hit.setLength(0);invalidate();
+        handler.removeCallbacks(hold);handler.removeCallbacks(repeat);if(down!=null&&deleteDrag)down.deletionPreview(0);updateHover(null);down=null;touch.clear();
+        moved=longDone=sweeping=spaceDrag=deleteDrag=false;deleteCount=0;points.clear();hit.setLength(0);invalidate();
     }
     @Override protected void onDetachedFromWindow(){dismissOptions();clear();super.onDetachedFromWindow();}
     @Override protected void dispatchDraw(Canvas c){
@@ -275,3 +303,4 @@ final class GestureBoard extends FrameLayout {
         }
     }
 }
+

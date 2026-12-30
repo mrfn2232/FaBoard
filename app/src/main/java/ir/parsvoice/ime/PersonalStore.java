@@ -16,10 +16,12 @@ final class PersonalStore {
     private final java.util.concurrent.ExecutorService writer=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Runnable saveTask=()->writer.execute(this::flush);
     private LearningModel learning;
+    private final EmailMemory emails;
     private boolean changed;
     private final ShortcutBook shortcuts=new ShortcutBook();
     private PersonalStore(Context c){
         prefs=c.getSharedPreferences("faboard_personal",Context.MODE_PRIVATE);
+        emails=EmailMemory.decode(prefs.getString("emails",""));
         learning=LearningModel.decode(prefs.getString("counts",""));
         try{
             JSONArray a=new JSONArray(prefs.getString("shortcuts","[]"));
@@ -54,7 +56,11 @@ final class PersonalStore {
     }
     synchronized void undo(LearningModel.Event event){if(event!=null){learning.undo(event);dirty();}}
     synchronized int learnText(String text){int n=learning.learnText(text,3000);if(n>0){dirty();flush();}return n;}
-    synchronized void clearLearning(){learning=new LearningModel();changed=true;flush();}
+    synchronized List<String> emailSuggestions(String prefix){return emails.suggest(prefix);}
+    synchronized void rememberEmail(String token){if(emails.remember(token))prefs.edit().putString("emails",emails.encode()).apply();}
+    synchronized void clearEmails(){emails.clear();prefs.edit().remove("emails").apply();}
+    synchronized void clearLearning(){learning=new LearningModel();clearEmails();changed=true;flush();}
     private void dirty(){changed=true;handler.removeCallbacks(saveTask);handler.postDelayed(saveTask,850);}
     synchronized void flush(){handler.removeCallbacks(saveTask);if(changed){changed=false;prefs.edit().putString("counts",learning.encode()).apply();}}
 }
+
