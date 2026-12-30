@@ -6,60 +6,111 @@ permissions: {}
 jobs:
   presence:
     runs-on: ubuntu-24.04
+    env:
+      HAS_FABOARD_KEYSTORE_B64: ${{ secrets.FABOARD_KEYSTORE_B64 != '' }}
+      HAS_FABOARD_STORE_PASS: ${{ secrets.FABOARD_STORE_PASS != '' }}
+      HAS_FABOARD_KEY_PASS: ${{ secrets.FABOARD_KEY_PASS != '' }}
+      HAS_FABOARD_KEY_ALIAS: ${{ secrets.FABOARD_KEY_ALIAS != '' }}
+      HAS_PARSVOICE_KEYSTORE: ${{ secrets.PARSVOICE_KEYSTORE != '' }}
+      HAS_PARSVOICE_KEYSTORE_B64: ${{ secrets.PARSVOICE_KEYSTORE_B64 != '' }}
+      HAS_PARSVOICE_KEYSTORE_BASE64: ${{ secrets.PARSVOICE_KEYSTORE_BASE64 != '' }}
+      HAS_PARSVOICE_STORE_PASS: ${{ secrets.PARSVOICE_STORE_PASS != '' }}
+      HAS_PARSVOICE_KEY_PASS: ${{ secrets.PARSVOICE_KEY_PASS != '' }}
+      HAS_SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE != '' }}
+      HAS_SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
+      HAS_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD != '' }}
+      HAS_SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD != '' }}
+      HAS_SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS != '' }}
+      HAS_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      HAS_KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 != '' }}
+      HAS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD != '' }}
+      HAS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD != '' }}
+      HAS_KEY_ALIAS: ${{ secrets.KEY_ALIAS != '' }}
+      HAS_ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      HAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+      HAS_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+      HAS_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+      HAS_RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+      HAS_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD != '' }}
+      HAS_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD != '' }}
     steps:
-      - name: Check only whether named secrets exist (never print secret values)
-        env:
-          HAS_FABOARD_KEYSTORE_B64: ${{ secrets.FABOARD_KEYSTORE_B64 != '' }}
-          HAS_FABOARD_STORE_PASS: ${{ secrets.FABOARD_STORE_PASS != '' }}
-          HAS_FABOARD_KEY_PASS: ${{ secrets.FABOARD_KEY_PASS != '' }}
-          HAS_FABOARD_KEY_ALIAS: ${{ secrets.FABOARD_KEY_ALIAS != '' }}
-          HAS_PARSVOICE_KEYSTORE: ${{ secrets.PARSVOICE_KEYSTORE != '' }}
-          HAS_PARSVOICE_KEYSTORE_B64: ${{ secrets.PARSVOICE_KEYSTORE_B64 != '' }}
-          HAS_PARSVOICE_KEYSTORE_BASE64: ${{ secrets.PARSVOICE_KEYSTORE_BASE64 != '' }}
-          HAS_PARSVOICE_STORE_PASS: ${{ secrets.PARSVOICE_STORE_PASS != '' }}
-          HAS_PARSVOICE_KEY_PASS: ${{ secrets.PARSVOICE_KEY_PASS != '' }}
-          HAS_SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE != '' }}
-          HAS_SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
-          HAS_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD != '' }}
-          HAS_SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD != '' }}
-          HAS_SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS != '' }}
-          HAS_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 != '' }}
-          HAS_KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 != '' }}
-          HAS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD != '' }}
-          HAS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD != '' }}
-          HAS_KEY_ALIAS: ${{ secrets.KEY_ALIAS != '' }}
-          HAS_ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-          HAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
-          HAS_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
-          HAS_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
-          HAS_RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
-          HAS_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD != '' }}
-          HAS_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD != '' }}
-        shell: bash
-        run: |
-          printf "%s: %s\n" "FABOARD_KEYSTORE_B64" "$HAS_FABOARD_KEYSTORE_B64"
-          printf "%s: %s\n" "FABOARD_STORE_PASS" "$HAS_FABOARD_STORE_PASS"
-          printf "%s: %s\n" "FABOARD_KEY_PASS" "$HAS_FABOARD_KEY_PASS"
-          printf "%s: %s\n" "FABOARD_KEY_ALIAS" "$HAS_FABOARD_KEY_ALIAS"
-          printf "%s: %s\n" "PARSVOICE_KEYSTORE" "$HAS_PARSVOICE_KEYSTORE"
-          printf "%s: %s\n" "PARSVOICE_KEYSTORE_B64" "$HAS_PARSVOICE_KEYSTORE_B64"
-          printf "%s: %s\n" "PARSVOICE_KEYSTORE_BASE64" "$HAS_PARSVOICE_KEYSTORE_BASE64"
-          printf "%s: %s\n" "PARSVOICE_STORE_PASS" "$HAS_PARSVOICE_STORE_PASS"
-          printf "%s: %s\n" "PARSVOICE_KEY_PASS" "$HAS_PARSVOICE_KEY_PASS"
-          printf "%s: %s\n" "SIGNING_KEYSTORE" "$HAS_SIGNING_KEYSTORE"
-          printf "%s: %s\n" "SIGNING_KEYSTORE_BASE64" "$HAS_SIGNING_KEYSTORE_BASE64"
-          printf "%s: %s\n" "SIGNING_STORE_PASSWORD" "$HAS_SIGNING_STORE_PASSWORD"
-          printf "%s: %s\n" "SIGNING_KEY_PASSWORD" "$HAS_SIGNING_KEY_PASSWORD"
-          printf "%s: %s\n" "SIGNING_KEY_ALIAS" "$HAS_SIGNING_KEY_ALIAS"
-          printf "%s: %s\n" "KEYSTORE_BASE64" "$HAS_KEYSTORE_BASE64"
-          printf "%s: %s\n" "KEYSTORE_B64" "$HAS_KEYSTORE_B64"
-          printf "%s: %s\n" "KEYSTORE_PASSWORD" "$HAS_KEYSTORE_PASSWORD"
-          printf "%s: %s\n" "KEY_PASSWORD" "$HAS_KEY_PASSWORD"
-          printf "%s: %s\n" "KEY_ALIAS" "$HAS_KEY_ALIAS"
-          printf "%s: %s\n" "ANDROID_KEYSTORE_BASE64" "$HAS_ANDROID_KEYSTORE_BASE64"
-          printf "%s: %s\n" "ANDROID_KEYSTORE_PASSWORD" "$HAS_ANDROID_KEYSTORE_PASSWORD"
-          printf "%s: %s\n" "ANDROID_KEY_PASSWORD" "$HAS_ANDROID_KEY_PASSWORD"
-          printf "%s: %s\n" "ANDROID_KEY_ALIAS" "$HAS_ANDROID_KEY_ALIAS"
-          printf "%s: %s\n" "RELEASE_KEYSTORE_BASE64" "$HAS_RELEASE_KEYSTORE_BASE64"
-          printf "%s: %s\n" "RELEASE_STORE_PASSWORD" "$HAS_RELEASE_STORE_PASSWORD"
-          printf "%s: %s\n" "RELEASE_KEY_PASSWORD" "$HAS_RELEASE_KEY_PASSWORD"
+      - name: Present - FABOARD_KEYSTORE_B64
+        if: env.HAS_FABOARD_KEYSTORE_B64 == 'true'
+        run: echo 'Configured'
+      - name: Present - FABOARD_STORE_PASS
+        if: env.HAS_FABOARD_STORE_PASS == 'true'
+        run: echo 'Configured'
+      - name: Present - FABOARD_KEY_PASS
+        if: env.HAS_FABOARD_KEY_PASS == 'true'
+        run: echo 'Configured'
+      - name: Present - FABOARD_KEY_ALIAS
+        if: env.HAS_FABOARD_KEY_ALIAS == 'true'
+        run: echo 'Configured'
+      - name: Present - PARSVOICE_KEYSTORE
+        if: env.HAS_PARSVOICE_KEYSTORE == 'true'
+        run: echo 'Configured'
+      - name: Present - PARSVOICE_KEYSTORE_B64
+        if: env.HAS_PARSVOICE_KEYSTORE_B64 == 'true'
+        run: echo 'Configured'
+      - name: Present - PARSVOICE_KEYSTORE_BASE64
+        if: env.HAS_PARSVOICE_KEYSTORE_BASE64 == 'true'
+        run: echo 'Configured'
+      - name: Present - PARSVOICE_STORE_PASS
+        if: env.HAS_PARSVOICE_STORE_PASS == 'true'
+        run: echo 'Configured'
+      - name: Present - PARSVOICE_KEY_PASS
+        if: env.HAS_PARSVOICE_KEY_PASS == 'true'
+        run: echo 'Configured'
+      - name: Present - SIGNING_KEYSTORE
+        if: env.HAS_SIGNING_KEYSTORE == 'true'
+        run: echo 'Configured'
+      - name: Present - SIGNING_KEYSTORE_BASE64
+        if: env.HAS_SIGNING_KEYSTORE_BASE64 == 'true'
+        run: echo 'Configured'
+      - name: Present - SIGNING_STORE_PASSWORD
+        if: env.HAS_SIGNING_STORE_PASSWORD == 'true'
+        run: echo 'Configured'
+      - name: Present - SIGNING_KEY_PASSWORD
+        if: env.HAS_SIGNING_KEY_PASSWORD == 'true'
+        run: echo 'Configured'
+      - name: Present - SIGNING_KEY_ALIAS
+        if: env.HAS_SIGNING_KEY_ALIAS == 'true'
+        run: echo 'Configured'
+      - name: Present - KEYSTORE_BASE64
+        if: env.HAS_KEYSTORE_BASE64 == 'true'
+        run: echo 'Configured'
+      - name: Present - KEYSTORE_B64
+        if: env.HAS_KEYSTORE_B64 == 'true'
+        run: echo 'Configured'
+      - name: Present - KEYSTORE_PASSWORD
+        if: env.HAS_KEYSTORE_PASSWORD == 'true'
+        run: echo 'Configured'
+      - name: Present - KEY_PASSWORD
+        if: env.HAS_KEY_PASSWORD == 'true'
+        run: echo 'Configured'
+      - name: Present - KEY_ALIAS
+        if: env.HAS_KEY_ALIAS == 'true'
+        run: echo 'Configured'
+      - name: Present - ANDROID_KEYSTORE_BASE64
+        if: env.HAS_ANDROID_KEYSTORE_BASE64 == 'true'
+        run: echo 'Configured'
+      - name: Present - ANDROID_KEYSTORE_PASSWORD
+        if: env.HAS_ANDROID_KEYSTORE_PASSWORD == 'true'
+        run: echo 'Configured'
+      - name: Present - ANDROID_KEY_PASSWORD
+        if: env.HAS_ANDROID_KEY_PASSWORD == 'true'
+        run: echo 'Configured'
+      - name: Present - ANDROID_KEY_ALIAS
+        if: env.HAS_ANDROID_KEY_ALIAS == 'true'
+        run: echo 'Configured'
+      - name: Present - RELEASE_KEYSTORE_BASE64
+        if: env.HAS_RELEASE_KEYSTORE_BASE64 == 'true'
+        run: echo 'Configured'
+      - name: Present - RELEASE_STORE_PASSWORD
+        if: env.HAS_RELEASE_STORE_PASSWORD == 'true'
+        run: echo 'Configured'
+      - name: Present - RELEASE_KEY_PASSWORD
+        if: env.HAS_RELEASE_KEY_PASSWORD == 'true'
+        run: echo 'Configured'
+      - name: Done
+        run: echo 'Presence check complete; no secret value accessed or printed'
