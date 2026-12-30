@@ -1,7 +1,9 @@
-name: FaBoard 2.1 build verification
+name: FaBoard build verification
 on:
   push:
     branches: [dev/faboard-2.1]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -55,12 +57,12 @@ jobs:
           test -f build/aligned.apk
           "$ANDROID_SDK_ROOT/build-tools/35.0.0/zipalign" -c -P 16 4 build/aligned.apk
           mkdir -p verification-output
-          cp build/aligned.apk verification-output/FaBoard-v2.1-arm64-UNSIGNED.apk
-          (cd verification-output && sha256sum FaBoard-v2.1-arm64-UNSIGNED.apk > SHA256SUMS.txt)
+          cp build/aligned.apk verification-output/FaBoard-arm64-UNSIGNED.apk
+          (cd verification-output && sha256sum FaBoard-arm64-UNSIGNED.apk > SHA256SUMS.txt)
           rm -f build/out/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: FaBoard-2.1-unsigned-not-installable
+          name: FaBoard-unsigned-not-installable
           path: verification-output/
           if-no-files-found: error
           retention-days: 7
