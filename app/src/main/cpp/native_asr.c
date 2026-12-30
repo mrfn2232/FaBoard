@@ -69,3 +69,42 @@ JNIEXPORT jstring JNICALL Java_ir_parsvoice_ime_NativeAsr_finish(JNIEnv *env,jcl
 JNIEXPORT void JNICALL Java_ir_parsvoice_ime_NativeAsr_freeSession(JNIEnv *env,jclass cls,jlong handle) {
     (void)env; (void)cls; tinyasr_session_free((tinyasr_session*)(intptr_t)handle);
 }
+
+/* Optional language detection is scoped to one locally buffered utterance. */
+#include "tinylid.h"
+JNIEXPORT jlong JNICALL Java_ir_parsvoice_ime_NativeAsr_loadLid(JNIEnv *env,jclass cls,jbyteArray model,jbyteArray vad){
+    (void)cls;
+    if(!model||!vad)return 0;
+    jbyte *m=(*env)->GetByteArrayElements(env,model,NULL);
+    if(!m)return 0;
+    TinylidModel *lid=tinylid_load((const uint8_t*)m,(size_t)(*env)->GetArrayLength(env,model));
+    (*env)->ReleaseByteArrayElements(env,model,m,JNI_ABORT);
+    if(!lid)return 0;
+    jbyte *v=(*env)->GetByteArrayElements(env,vad,NULL);
+    if(!v){tinylid_free(lid);return 0;}
+    int ok=tinylid_set_vad(lid,(const uint8_t*)v,(size_t)(*env)->GetArrayLength(env,vad));
+    (*env)->ReleaseByteArrayElements(env,vad,v,JNI_ABORT);
+    if(ok!=0){tinylid_free(lid);return 0;}
+    tinylid_set_threads(lid,2);
+    return (jlong)(intptr_t)lid;
+}
+JNIEXPORT jstring JNICALL Java_ir_parsvoice_ime_NativeAsr_detectLanguage(JNIEnv *env,jclass cls,jlong handle,jshortArray audio,jstring fallback){
+    (void)cls;
+    if(!handle||!audio||!fallback)return (*env)->NewStringUTF(env,"");
+    jsize n=(*env)->GetArrayLength(env,audio);
+    if(n<=0||n>160000)return (*env)->NewStringUTF(env,"");
+    float *pcm=malloc((size_t)n*sizeof(float));if(!pcm)return fallback;
+    jshort *samples=(*env)->GetShortArrayElements(env,audio,NULL);
+    if(!samples){free(pcm);return fallback;}
+    for(jsize i=0;i<n;i++)pcm[i]=samples[i]/32768.0f;
+    (*env)->ReleaseShortArrayElements(env,audio,samples,JNI_ABORT);
+    char lang[32]={0};float probability=0.0f;
+    int ok=tinylid_detect((TinylidModel*)(intptr_t)handle,pcm,(size_t)n,"fa,en",lang,sizeof(lang),&probability);
+    memset(pcm,0,(size_t)n*sizeof(float));free(pcm);
+    if(ok==0)return (*env)->NewStringUTF(env,"");
+    if(ok!=1||probability<0.80f||(strcmp(lang,"fa")&&strcmp(lang,"en")))return fallback;
+    return (*env)->NewStringUTF(env,lang);
+}
+JNIEXPORT void JNICALL Java_ir_parsvoice_ime_NativeAsr_freeLid(JNIEnv *env,jclass cls,jlong handle){
+    (void)env;(void)cls;if(handle)tinylid_free((TinylidModel*)(intptr_t)handle);
+}

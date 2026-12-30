@@ -41,7 +41,7 @@ final class UpdateManager {
         }
     }
     static String version(Context c){
-        try{return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}catch(PackageManager.NameNotFoundException e){return "2.0";}
+        try{return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}catch(PackageManager.NameNotFoundException e){return "2.1";}
     }
     static long versionCode(PackageInfo info){return Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}
     static void schedule(Context c){
@@ -191,3 +191,4 @@ final class UpdateManager {
         StringBuilder b=new StringBuilder(bytes.length*2);for(byte value:bytes)b.append(String.format(Locale.ROOT,"%02x",value&255));return b.toString();
     }
 }
+

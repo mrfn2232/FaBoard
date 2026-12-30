@@ -13,6 +13,12 @@ final class KeyAlternatives {
         if(!more.isEmpty())values.addAll(Arrays.asList(more.split(" ")));
         return values.toArray(new String[0]);
     }
+    static String[] period(boolean english){
+        String[] options=options(".",null);
+        if(english){options[0]="?";options[1]="؟";}
+        return options;
+    }
+    static boolean defaultPeriod(String key){return ".".equals(key);}
     static String extra(String c){
         switch(c){
             case "ا":return "آ";
@@ -28,7 +34,7 @@ final class KeyAlternatives {
             case "n":return "ñ";
             case "c":return "ç";
             case "s":return "ß";
-            case ".":return "َ ِ ُ ّ ْ ً ٍ ٌ ٰ ٓ ٔ ٕ - ٫ : … ؟ !";
+            case ".":return "؟ ? ! ، ؛ : - … َ ِ ُ ّ ْ ً ٍ ٌ ٰ ٓ ٔ ٕ ٫";
             case ",":return "; :";
             case "،":return "؛ :";
             case "0":case "۰":return "°";
@@ -36,3 +42,4 @@ final class KeyAlternatives {
         }
     }
 }
+

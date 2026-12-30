@@ -8,5 +8,8 @@ final class NativeAsr {
     static native String push(long session, short[] pcm, int count);
     static native String finish(long session);
     static native void freeSession(long session);
+    static native long loadLid(byte[] model,byte[] vad);
+    static native String detectLanguage(long lid,short[] audio,String fallback);
+    static native void freeLid(long lid);
     private NativeAsr() {}
 }

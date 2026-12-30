@@ -1,4 +1,4 @@
-# FaBoard 2.0
+# FaBoard 2.1 (development)
 
 **A privacy-first Persian and English keyboard for Android with fully offline, on-device voice typing.**
 
@@ -60,7 +60,7 @@ export FABOARD_KEY_ALIAS=parsvoice
 ./build.sh
 ~~~
 
-Output: build/out/FaBoard-v2.0-arm64.apk. Optional ANDROID_JAR, ANDROID_BUILD_TOOLS, NDK_HOST_TAG, ECJ_JAR if needed. Signing secrets are never included in source or APK archives. Independently built APKs signed with a different key cannot update an official installed build. See [RELEASING.md](RELEASING.md) for publication and the update asset contract.
+Output: build/out/FaBoard-v2.1-arm64.apk. Optional ANDROID_JAR, ANDROID_BUILD_TOOLS, NDK_HOST_TAG, ECJ_JAR if needed. Signing secrets are never included in source or APK archives. Independently built APKs signed with a different key cannot update an official installed build. See [RELEASING.md](RELEASING.md) for publication and the update asset contract.
 
 Tests in tests/ cover correction, learning, glide, number modes, alternatives, live dictation, rapid touch, media interruption and update release validation. Use tools/test_host.sh with a JDK. Host tests do not guarantee every Android editor/phone works; the previous version's Bluetooth media pause was confirmed by the project owner on a real phone. In-app download/install and daily scheduling still require a real-phone test against a published newer release.
 
@@ -75,3 +75,7 @@ Tests in tests/ cover correction, learning, glide, number modes, alternatives, l
   - silero_vad.onnx.gz: 4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13
 
 FaBoard is an independently developed project; it is not affiliated with Telegram, Google, or Gboard.
+
+
+### New in 2.1
+Choose Classic or familiar phone-style layout in Settings. Hold Backspace for a word, or swipe it left to preview a count and release to delete. Turn word deletion off to restore character repeats. Password/numeric fields keep ordinary character deletion. Email suggestions are local and optional.

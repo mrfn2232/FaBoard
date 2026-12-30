@@ -56,6 +56,13 @@ public final class DictionaryActivity extends Activity {
             Ui.add(card,Ui.text(this,s.key,17,p.accent,true),-2,0);TextView value=Ui.text(this,s.phrase,15,p.ink,false);value.setMaxLines(3);Ui.add(card,value,-2,4);
             LinearLayout controls=Ui.row(this);Ui.weight(controls,Ui.button(this,"ویرایش",p.action,p.ink,()->{editing=index;render();trigger.requestFocus();}),1,36,2);Ui.weight(controls,Ui.button(this,"حذف",p.action,p.error,()->new AlertDialog.Builder(this).setMessage("این میان‌بر حذف شود؟").setPositiveButton("حذف",(d,w)->{data.remove(index);editing=-1;render();}).setNegativeButton("لغو",null).show()),1,36,2);Ui.add(card,controls,-2,5);Ui.add(page,card,-2,7);
         }
+        Ui.add(page,Ui.button(this,"حذف یک واژهٔ یادگرفته‌شده",p.action,p.ink,()->{
+            String word=trigger.getText().toString().trim();
+            if(!LearningModel.validWord(word)){Toast.makeText(this,"واژه را در کادر میان‌بر وارد کن",Toast.LENGTH_SHORT).show();return;}
+            new AlertDialog.Builder(this).setMessage("واژه و آمار مرتبط از یادگیری حذف شوند؟").setNegativeButton("لغو",null).setPositiveButton("حذف",(d,w)->{
+                boolean removed=data.forgetWord(word);refreshStats();Toast.makeText(this,removed?"حذف شد":"واژه در حافظه نبود",Toast.LENGTH_SHORT).show();
+            }).show();
+        }),46,8);
         Ui.add(page,Ui.text(this,"یادگیری از نوشته‌های قبلی",18,p.ink,true),-2,24);
         stats=Ui.text(this,"",14,p.muted,false);Ui.add(page,stats,-2,6);refreshStats();
         Ui.add(page,Ui.text(this,"متن‌های دلخواه را اینجا بچسبان. از آن‌ها فقط فراوانی کلمات و ارتباط دو یا سه کلمه‌ای یاد گرفته می‌شود؛ متن کامل ذخیره نمی‌شود. اطلاعات حساس وارد نکن.",14,p.muted,false),-2,8);

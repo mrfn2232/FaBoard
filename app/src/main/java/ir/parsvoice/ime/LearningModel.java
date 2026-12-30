@@ -10,6 +10,7 @@ final class LearningModel {
     private static final Pattern TOKEN=Pattern.compile("[\\p{L}\\p{M}‌'’]{1,40}");
     private static final Pattern EDGE=Pattern.compile("^[\\p{P}\\p{S}&&[^'’‌]]+|[\\p{P}\\p{S}&&[^'’‌]]+$");
     private final LinkedHashMap<String,Stat> words=new LinkedHashMap<>(),fixes=new LinkedHashMap<>();
+    private final LinkedHashMap<String,Double> touchCache=new LinkedHashMap<>();
     private final LinkedHashMap<String,Integer> pairs=new LinkedHashMap<>(),triples=new LinkedHashMap<>();
     private static final class Stat {String display;int count;Stat(String d,int c){display=d;count=c;}}
     static final class Event {
@@ -79,7 +80,7 @@ final class LearningModel {
         if(!same&&(b.startsWith(a)||Lexicon.oneEditDistance(a,b)>1.13f))return false;
         Stat prev=fixes.remove(a);
         int count=prev!=null&&key(prev.display).equals(b)?Math.min(65535,prev.count+1):1;
-        fixes.put(a,new Stat(chosen,count));trim(fixes,MAX_FIXES);return true;
+        fixes.put(a,new Stat(chosen,count));trim(fixes,MAX_FIXES);touchCache.clear();return true;
     }
     synchronized String chosenCorrection(String typed){
         Stat f=fixes.get(key(typed));
@@ -108,6 +109,26 @@ final class LearningModel {
         return new ArrayList<>(out);
     }
     synchronized int count(String word){Stat s=words.get(key(word));return s==null?0:s.count;}
+    synchronized double touchBoost(String typed,String candidate){
+        String a=key(typed),b=key(candidate);if(a.length()!=b.length()||a.length()<3)return 0;
+        int diff=-1;for(int i=0;i<a.length();i++)if(a.charAt(i)!=b.charAt(i)){if(diff>=0)return 0;diff=i;}
+        if(diff<0||Lexicon.oneEditDistance(a,b)>.63f)return 0;
+        char from=a.charAt(diff),to=b.charAt(diff);String cacheKey=a+"\t"+to;Double cached=touchCache.get(cacheKey);if(cached!=null)return cached;int evidence=0,examples=0;
+        for(Map.Entry<String,Stat> e:fixes.entrySet()){
+            String x=e.getKey(),y=key(e.getValue().display);if(x.length()!=y.length()||x.equals(a))continue;
+            int d=-1;for(int i=0;i<x.length();i++)if(x.charAt(i)!=y.charAt(i)){if(d>=0){d=-2;break;}d=i;}
+            if(d>=0&&x.charAt(d)==from&&y.charAt(d)==to){examples++;evidence+=Math.min(3,e.getValue().count);}
+        }
+        double score=examples>=2?Math.min(.45,.06*evidence):0;touchCache.put(cacheKey,score);trim(touchCache,256);return score;
+    }
+    synchronized boolean forgetWord(String word){
+        String w=key(word);if(w.isEmpty())return false;
+        boolean changed=words.remove(w)!=null;
+        changed|=fixes.entrySet().removeIf(e->e.getKey().equals(w)||key(e.getValue().display).equals(w));
+        changed|=pairs.keySet().removeIf(k->Arrays.asList(k.split("\t")).contains(w));
+        changed|=triples.keySet().removeIf(k->Arrays.asList(k.split("\t")).contains(w));
+        if(changed)touchCache.clear();return changed;
+    }
     synchronized int wordCount(){return words.size();}
     synchronized int pairCount(){return pairs.size();}
     synchronized int tripleCount(){return triples.size();}

@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.1 (development)
+- Local email address suggestions from two characters, explicit selection, privacy controls and clearing.
+- Long-press period preselects the language-appropriate question mark; drag selects other marks.
+- English shift symbol row and selectable Classic or familiar phone-style keyboard layout; alternate symbols in the familiar English layout.
+- Optional word-at-a-time Backspace hold and repeat; left drag previews a word count and deletes on release; ordinary tap still removes a character or undoes autocorrection. Password and numeric inputs retain character deletion.
+
+- Explicit wrong-layout suggestions when the converted word exists in the other dictionary.
+- Explicit formatting suggestions for card-shaped numbers, Iranian mobile numbers and IBAN-shaped strings (no account validation or storage).
+- Forget individual learned words and associated context/corrections.
+- Password-encrypted local backup and restore of learned counts, shortcuts, emails and keyboard preferences (Android document picker; AES-GCM; no automatic cloud backup).
+- Optional offline automatic Persian/English language identification using the pinned TinyLID model at speech pauses; manual language switching is available while recording. Phrase-level mode buffers up to ten seconds and is experimental; it does not guarantee individual code-switched words.
+- Adaptive adjacent-key correction ranking based on explicit corrections across multiple words; does not move physical keys or silently rewrite known words.
+- Opt-in temporary clipboard history (RAM only, max ten entries, fifteen minutes, sensitive-field/content filters).
+- Literal search and single replacement in the current compatible Android editor, verified selection before replacement; no document or search terms stored.
+- Optional punctuation at confident speech boundaries, preserving engine-provided punctuation.
+- Host tests and syntax parsing; signed upgrade and physical device acceptance are pending.
+
 ## 2.0
 - Public open-source release for the official GitHub repository.
 - Checked GitHub Releases updater: approximate 24-hour automatic checks, manual checks, optional notification and explicit download/install.
@@ -18,3 +35,4 @@
 
 ## 1.0.1 / 1.0
 - Direct inline offline voice typing; themes, Persian/English keyboard, emoji, glide, personal dictionary and contextual prediction; diacritic/alternative popup and long-press shortcuts.
+

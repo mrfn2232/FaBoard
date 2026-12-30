@@ -1,0 +1,66 @@
+name: FaBoard 2.1 build verification
+on:
+  push:
+    branches: [dev/faboard-2.1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare Rust and Android tools
+        shell: bash
+        run: |
+          set -eu
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          manager="$(command -v sdkmanager || true)"
+          if [[ -z "$manager" && -d "$ANDROID_SDK_ROOT/cmdline-tools" ]]; then
+            manager="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          fi
+          if [[ -z "$manager" ]]; then
+            curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/android-cli.zip"
+            unzip -q "$RUNNER_TEMP/android-cli.zip" -d "$RUNNER_TEMP/android-cli"
+            mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
+            mv "$RUNNER_TEMP/android-cli/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/11.0"
+            manager="$ANDROID_SDK_ROOT/cmdline-tools/11.0/bin/sdkmanager"
+          fi
+          (set +o pipefail; yes | "$manager" --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null)
+          "$manager" --sdk_root="$ANDROID_SDK_ROOT" --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Host tests
+        run: bash tools/test_host.sh
+      - name: Fetch pinned model assets
+        run: python3 tools/fetch_models.py
+      - name: Compile APK and verify with ephemeral test signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PARSVOICE_KEYSTORE="$RUNNER_TEMP/temporary-test.jks"
+          export FABOARD_STORE_PASS="$(openssl rand -hex 24)"
+          export FABOARD_KEY_PASS="$FABOARD_STORE_PASS"
+          trap 'rm -f "$PARSVOICE_KEYSTORE"' EXIT
+          keytool -genkeypair -storetype PKCS12 -keystore "$PARSVOICE_KEYSTORE" -storepass:env FABOARD_STORE_PASS -keypass:env FABOARD_KEY_PASS -alias parsvoice -keyalg RSA -keysize 2048 -validity 30 -dname "CN=FaBoard ephemeral CI test"
+          bash build.sh
+          test -f build/aligned.apk
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/zipalign" -c -P 16 4 build/aligned.apk
+          mkdir -p verification-output
+          cp build/aligned.apk verification-output/FaBoard-v2.1-arm64-UNSIGNED.apk
+          (cd verification-output && sha256sum FaBoard-v2.1-arm64-UNSIGNED.apk > SHA256SUMS.txt)
+          rm -f build/out/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FaBoard-2.1-unsigned-not-installable
+          path: verification-output/
+          if-no-files-found: error
+          retention-days: 7

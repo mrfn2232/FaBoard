@@ -1,12 +1,12 @@
-## FaBoard 2.0 — first public release
+## FaBoard 2.1
 
-**فارسی:** کیبورد فارسی و انگلیسی آفلاین همراه با TinyASR، تایپ صوتی مستقیم، تایپ کشیدنی، اصلاح خودکار و دیکشنری شخصی، تم‌ها، اعداد، ایموجی و مکث پخش هنگام دیکته.
+نسخهٔ جدید کیبورد آفلاین فارسی و انگلیسی:
+- پیشنهاد ایمیل‌های یادگرفته‌شده از دو حرف، اصلاح نشانه‌ها و انتخاب چیدمان.
+- حذف یک یا چند کلمه با نگه‌داشتن یا کشیدن Backspace؛ لمس عادی همچنان حذف یک نویسه است.
+- پشتیبان رمزگذاری‌شدهٔ دیکشنری، ایمیل، یادگیری‌ها و تنظیمات از بخش تنظیمات.
+- پیشنهاد تبدیل زبان اشتباه، قالب‌بندی شماره‌های کارت/شبا/موبایل با انتخاب کاربر، حذف واژهٔ یادگرفته‌شده و رتبه‌بندی هوشمند خطای کلیدهای مجاور.
+- تاریخچهٔ اختیاری و موقت کلیپ‌بورد در حافظه، جستجو و جایگزینی موردی از پنل کلیپ‌بورد برای فیلدهای سازگار.
+- تشخیص آزمایشی زبان فارسی/انگلیسی در مکث‌های گفتار با TinyLID کاملاً آفلاین؛ گزینه از تنظیمات فعال می‌شود. این حالت عبارت‌محور است و ممکن است کلمه‌های انگلیسی در جملهٔ فارسی را کامل تشخیص ندهد. در حالت عادی می‌توان بدون توقف ضبط زبان را تغییر داد.
+- نشانه‌گذاری اختیاری پایان جمله با حفظ علامت‌های مدل.
 
-### New in 2.0
-- بررسی خودکار انتشارهای GitHub تقریباً هر ۲۴ ساعت، بررسی دستی و اعلان اختیاری.
-- دانلود و نصب نسخهٔ جدید از برنامه با تأیید کاربر؛ بررسی اندازه، SHA-256، شناسه، شماره نسخه و امضای APK.
-- تایپ، دیکشنری، یادگیری و تشخیص گفتار همچنان آفلاین‌اند.
-
-**English:** first public release of FaBoard — offline Persian and English speech recognition and keyboard, gesture typing, local personalization, themes, emojis, number pad and temporary media pause during dictation. This release adds secure, user-confirmed GitHub Releases updates.
-
-Android 8.0+, ARM64. Install over the earlier FaBoard build with the same signer to keep settings and dictionary. Automatic checks can be disabled. Update scheduling and installation depend on Android permissions and system settings.
+Android 8.0+, ARM64. Update through FaBoard 2.0's update screen. The official APK retains the original application ID and signing certificate. No uninstall is required. The offline bilingual identification mode is experimental and may add up to a phrase of latency.
