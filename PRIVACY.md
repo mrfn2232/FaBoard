@@ -17,3 +17,5 @@ The only outbound network feature is update checking and user-requested update d
 
 
 An explicit encrypted backup can include learned word/context counts, manually defined phrases, learned email addresses and keyboard preferences. The user chooses the destination via Android and supplies a password; the app does not upload backups. Restoring replaces these categories. Clipboard pins and update metadata are excluded. Identifier-format suggestions are computed from the current editor and never persisted by this feature.
+
+Optional recent clipboard history is held only in RAM for up to 15 minutes, with sensitive-field, Android-sensitive-clip, identifier and keyword filters; it is off by default and is never included in backups. Find/replace operates on the current compatible editor only and does not store queries. Optional language detection buffers at most ten seconds of raw audio in RAM and runs TinyLID locally.

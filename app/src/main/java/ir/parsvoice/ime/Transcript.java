@@ -8,6 +8,10 @@ import org.json.JSONException;
 /** The commit/replace/partial protocol is the TinyASR C API v10 contract. */
 final class Transcript {
     private final StringBuilder stable = new StringBuilder();
+    private final String language;
+    private final boolean punctuate;
+    private double endConfidence;
+    Transcript(String language,boolean punctuate){this.language=language;this.punctuate=punctuate;}
     private JSONArray open = new JSONArray(), tail = new JSONArray();
 
     void apply(String json) throws JSONException {
@@ -17,11 +21,15 @@ final class Transcript {
             switch(event.getString("type")) {
                 case "commit":
                     append(stable,event.getJSONArray("words"));
-                    open=new JSONArray(); tail=new JSONArray(); break;
+                    if(punctuate&&endConfidence>=.65&&!stable.toString().trim().isEmpty()){
+                        String updated=DictationText.endSentence(stable.toString(),language);stable.setLength(0);stable.append(updated);
+                    }
+                    endConfidence=0;open=new JSONArray(); tail=new JSONArray(); break;
                 case "replace":
                     stable.setLength(0);
                     append(stable,event.getJSONArray("words"));
                     open=new JSONArray(); tail=new JSONArray(); break;
+                case "eou":endConfidence=event.optDouble("p",0);break;
                 case "partial":
                     open=event.optJSONArray("open");
                     tail=event.optJSONArray("tail");

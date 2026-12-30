@@ -29,6 +29,14 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         {"✨ نشانه","✅ ❌ ⚠️ ❗ ❓ ‼️ ⁉️ ✔️ ☑️ ➕ ➖ ➗ ✖️ ♻️ 💯 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🔔 🔕 📌 📍 📎 🔗 🔒 🔑 🔍 💡 📱 💻 ⌚ 📷 📞 💬 💭 📩 📧 📅 ⏰ ⏳ 📝 📖 📚 💰 💳 🎁 🎉 🎊 🎈 ✨ 💫"}
     };
     private static final Pattern WORD_END=Pattern.compile("[\\p{L}\\p{M}‌'’]+$");
+    private final ClipboardHistory clipHistory=new ClipboardHistory();
+    private void captureHistory(String clip){
+        if(ClipboardHistory.safe(clip)&&(!capturedClip||clip.hashCode()!=lastCapturedClipHash)){
+            clipHistory.remember(clip,SystemClock.elapsedRealtime());lastCapturedClipHash=clip.hashCode();capturedClip=true;
+        }
+    }
+    private int lastCapturedClipHash;private boolean capturedClip;
+    private boolean findMode,findReplacing;private String findNeedle="",findReplacement="";private int findSelection=-1;
     private final Handler main=new Handler(Looper.getMainLooper());
     private ExecutorService lexWorker;
     private volatile Lexicon faLex,enLex;
@@ -55,13 +63,20 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private List<LearningModel.Event> pendingEvents=Collections.emptyList();
     private long lastShift,lastSpace;
     private int lastSelStart=-1,lastSelEnd=-1;
+    private final ClipboardManager.OnPrimaryClipChangedListener clipListener=()->{
+        if(isInputViewShown()&&!password&&!privateLearning&&!numeric&&!directEntry&&pref("clipboard_history",false)){
+            captureHistory(readClip());
+            if(panel==CLIPBOARD)renderContent();
+        }
+    };
     private final Runnable refresh=()->refreshPredictions();
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener prefListener=(prefs,key)->{
+        if("clipboard_history".equals(key)&&!prefs.getBoolean(key,false)){clipHistory.clear();capturedClip=false;}
         if(outer!=null&&isInputViewShown()&&!recording&&!finishing && !"recent_emoji".equals(key) && !"english".equals(key) && !"pinned_clips".equals(key) && !"last_number_pad".equals(key) && !"pad_persian_digits".equals(key))rebuild();
     };
 
     @Override public void onCreate(){
-        super.onCreate();UpdateManager.schedule(this);engine=new VoiceEngine(this);personal=PersonalStore.get(this);
+        super.onCreate();ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null)cm.addPrimaryClipChangedListener(clipListener);UpdateManager.schedule(this);engine=new VoiceEngine(this);personal=PersonalStore.get(this);
         dictationAudio=new DictationAudio(this,main,()->{if(recording)finishRecording();});
         english=KeyboardPrefs.of(this).getBoolean("english",false);
         KeyboardPrefs.of(this).registerOnSharedPreferenceChangeListener(prefListener);
@@ -105,7 +120,13 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     /** Single combined emoji/tools strip. Voice is now in the bottom-left key row. */
     private void renderToolbar(){
         if(toolbar==null)return;
-        toolbar.removeAllViews();quickRow=Ui.row(this);
+        toolbar.removeAllViews();
+        if(findMode){
+            Ui.weight(toolbar,btn("بعدی",p.action,p.ink,this::findNext),1,38,2);
+            Ui.weight(toolbar,btn("جایگزین",p.accent,p.accentText,this::replaceFound),1,38,2);
+            Ui.weight(toolbar,btn("خروج",p.action,p.ink,()->{clearFind();renderToolbar();refreshPredictions();}),.8f,38,2);return;
+        }
+        quickRow=Ui.row(this);
         HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);scroll.setFillViewport(false);
         scroll.addView(quickRow,new HorizontalScrollView.LayoutParams(-2,-1));toolbar.addView(scroll,new LinearLayout.LayoutParams(0,-1,1f));renderQuick();
         addCompactTool("▤","کلیپ‌بورد",panel==CLIPBOARD,()->showPanel(panel==CLIPBOARD?LETTERS:CLIPBOARD),false);
@@ -151,8 +172,8 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         panel=LETTERS;renderToolbar();renderContent();refreshPredictions();
     }
     private void showPanel(int next){
-        stopForEdit();
-        if(password&&(next==EMOJI||next==CLIPBOARD)){hintStatus="در فیلد رمز غیرفعال است";refreshPredictions();return;}
+        stopForEdit();if(next==EMOJI||next==CLIPBOARD)clearFind();
+        if((password&&(next==EMOJI||next==CLIPBOARD))||(privateLearning&&next==CLIPBOARD)){hintStatus="در فیلد رمز غیرفعال است";refreshPredictions();return;}
         panel=next;typedRevision++;hintStatus="";altOpen=false;clearPending();renderToolbar();renderContent();refreshPredictions();
     }
     private void renderContent(){
@@ -311,6 +332,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         Ui.add(content,Ui.text(this,"کلیپ‌بورد دستگاه",17,p.ink,true),-2,6);
         TextView text=Ui.text(this,"متن قابل‌نمایش در کلیپ‌بورد نیست.",16,p.muted,false);text.setPadding(Ui.dp(this,12),Ui.dp(this,10),Ui.dp(this,12),Ui.dp(this,10));text.setBackground(Ui.bg(p.key,12,this));text.setGravity(Gravity.CENTER_VERTICAL|Gravity.RIGHT);text.setMaxLines(2);
         String clip=readClip();
+        if(pref("clipboard_history",false)&&!privateLearning&&!numeric&&!directEntry)captureHistory(clip);else{clipHistory.clear();capturedClip=false;}
         if(clip!=null&&!clip.isEmpty()){text.setText(clip.length()>150?clip.substring(0,150)+"…":clip);text.setTextColor(p.ink);}
         Ui.add(content,text,Math.max(height(),52),4);
         LinearLayout line=Ui.row(this);
@@ -338,10 +360,69 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             }
             Ui.add(content,shelf,68,4);
         }
+        if(pref("clipboard_history",false)&&!privateLearning){
+            List<String> recent=clipHistory.list(SystemClock.elapsedRealtime());
+            if(!recent.isEmpty()){
+                LinearLayout history=Ui.row(this);Ui.weight(history,Ui.text(this,"تاریخچهٔ موقت",14,p.ink,true),2,36,2);
+                Ui.weight(history,btn("پاک کردن",p.action,p.ink,()->{clipHistory.clear();renderContent();}),1,36,2);Ui.add(content,history,-2,2);
+                HorizontalScrollView shelf=new HorizontalScrollView(this);LinearLayout items=Ui.row(this);shelf.addView(items);
+                for(String saved:recent){
+                    LinearLayout item=Ui.column(this);String label=saved.replace("\n"," ");if(label.length()>26)label=label.substring(0,26)+"…";
+                    Ui.add(item,btn(label,p.key,p.ink,()->{if(clipHistory.list(SystemClock.elapsedRealtime()).contains(saved)&&!password&&!privateLearning)insertText(saved);showPanel(LETTERS);}),36,2);
+                    Ui.add(item,btn("حذف",p.action,p.muted,()->{clipHistory.remove(saved);renderContent();}),30,2);
+                    items.addView(item,new LinearLayout.LayoutParams(Ui.dp(this,130),-2));
+                }Ui.add(content,shelf,70,3);
+            }
+        }
+        Ui.add(content,btn("جستجو و جایگزینی در متن فعلی",p.action,p.ink,this::startFind),40,4);
         Ui.add(content,btn("بازگشت به حروف",p.action,p.ink,()->showPanel(LETTERS)),40,4);
     }
+    private boolean findAllowed(){return !password&&!numeric&&!privateLearning&&!directEntry;}
+    private void clearFind(){findMode=false;findReplacing=false;findNeedle=findReplacement="";findSelection=-1;}
+    private void startFind(){
+        if(!findAllowed())return;stopForEdit();edited();
+        clearFind();findMode=true;panel=LETTERS;renderToolbar();renderContent();refreshPredictions();
+    }
+    private void findInput(String text){
+        String old=findReplacing?findReplacement:findNeedle;
+        if(old.length()+text.length()>256)return;
+        if(findReplacing)findReplacement=old+text;else{findNeedle=old+text;findSelection=-1;}
+        refreshPredictions();
+    }
+    private void findDelete(){
+        String old=findReplacing?findReplacement:findNeedle;
+        if(!old.isEmpty())old=old.substring(0,old.offsetByCodePoints(old.length(),-1));
+        if(findReplacing)findReplacement=old;else{findNeedle=old;findSelection=-1;}refreshPredictions();
+    }
+    private void renderFind(){
+        suggestions.removeAllViews();
+        TextView a=btn("جستجو: "+(findNeedle.isEmpty()?"…":findNeedle),findReplacing?p.chip:p.accent,findReplacing?p.ink:p.accentText,()->{findReplacing=false;renderFind();});
+        TextView b=btn("جایگزین: "+(findReplacement.isEmpty()?"…":findReplacement),findReplacing?p.accent:p.chip,findReplacing?p.accentText:p.ink,()->{findReplacing=true;renderFind();});
+        a.setMaxLines(1);b.setMaxLines(1);a.setTextSize(13);b.setTextSize(13);Ui.weight(suggestions,a,1,36,2);Ui.weight(suggestions,b,1,36,2);
+    }
+    private ExtractedText findText(InputConnection ic){
+        if(ic==null||!findAllowed())return null;
+        ExtractedTextRequest req=new ExtractedTextRequest();req.hintMaxChars=100000;req.hintMaxLines=1000;
+        try{ExtractedText e=ic.getExtractedText(req,0);return e==null||e.text==null||e.text.length()>100000||e.partialStartOffset>=0||e.startOffset<0?null:e;}catch(RuntimeException e){return null;}
+    }
+    private void findNext(){
+        if(!findMode||findNeedle.isEmpty())return;
+        InputConnection ic=getCurrentInputConnection();ExtractedText e=findText(ic);findSelection=-1;
+        if(e==null){Toast.makeText(this,"این برنامه جستجوی متن را پشتیبانی نمی‌کند",Toast.LENGTH_SHORT).show();return;}
+        int at=FindReplace.next(e.text.toString(),findNeedle,Math.max(e.selectionStart,e.selectionEnd));
+        if(at<0){Toast.makeText(this,"یافت نشد",Toast.LENGTH_SHORT).show();return;}
+        int absolute=e.startOffset+at;if(ic.setSelection(absolute,absolute+findNeedle.length()))findSelection=absolute;
+    }
+    private void replaceFound(){
+        if(!findMode||findSelection<0||findNeedle.isEmpty())return;
+        InputConnection ic=getCurrentInputConnection();ExtractedText e=findText(ic);if(e==null)return;
+        int a=Math.min(e.selectionStart,e.selectionEnd),b=Math.max(e.selectionStart,e.selectionEnd);
+        CharSequence selected=ic.getSelectedText(0);
+        if(e.startOffset+a!=findSelection||b-a!=findNeedle.length()||selected==null||!findNeedle.contentEquals(selected)){findSelection=-1;Toast.makeText(this,"ابتدا نتیجه را دوباره پیدا کن",Toast.LENGTH_SHORT).show();return;}
+        if(ic.commitText(findReplacement,1)){findSelection=-1;Toast.makeText(this,"جایگزین شد",Toast.LENGTH_SHORT).show();}
+    }
     private ArrayList<String> readPins(){
-        ArrayList<String> pins=new ArrayList<>();if(password)return pins;
+        ArrayList<String> pins=new ArrayList<>();if(password||privateLearning)return pins;
         try{org.json.JSONArray a=new org.json.JSONArray(KeyboardPrefs.of(this).getString("pinned_clips","[]"));for(int i=0;i<a.length();i++)pins.add(a.getString(i));}catch(org.json.JSONException ignored){}
         return pins;
     }
@@ -349,7 +430,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(password)return;KeyboardPrefs.of(this).edit().putString("pinned_clips",new org.json.JSONArray(pins).toString()).apply();
     }
     private String readClip(){
-        if(password)return null;
+        if(password||privateLearning)return null;
         try{
             ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
             ClipDescription desc=cm.getPrimaryClipDescription();
@@ -360,7 +441,21 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     }
     private void contextAction(int id){if(password)return;stopForEdit();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.performContextMenuAction(id);clearPending();scheduleRefresh();}
     @Override public void tap(GestureBoard.Key k){
+        if(findMode){
+            switch(k.value){
+                case "#SPACE":findInput(" ");return;
+                case "#DEL":findDelete();return;
+                case "#ENTER":if(findReplacing)replaceFound();else findNext();return;
+                case "#ZWNJ":findInput("‌");return;
+                case "#MIC":case "#EMOJI":return;
+                case "#LANG":case "#SHIFT":case "#SYM":case "#NUMPAD":case "#SYMBOLS_ONLY":case "#MORE":break;
+                default:findInput(k.value);return;
+            }
+        }
         if("#MIC".equals(k.value)){toggleRecording();return;}
+        if(recording&&"#LANG".equals(k.value)&&job!=null){
+            job.language=job.language.equals("en")?"fa":"en";voiceStatusText=job.language.equals("en")?"English · recording":"فارسی · در حال ضبط";refreshPredictions();return;
+        }
         stopForEdit();
         switch(k.value){
             case "#SPACE":space();break;
@@ -378,6 +473,8 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         }
     }
     @Override public void longPress(GestureBoard.Key k){
+        if(findMode&&"#DEL".equals(k.value)){findDelete();return;}
+        if(findMode&&("#SPACE".equals(k.value)||"#LANG".equals(k.value)))return;
         if("#DEL".equals(k.value)){if(wordDeleteEnabled())deleteWords(1);else delete();return;}
         if("#SPACE".equals(k.value)||"#LANG".equals(k.value)){picker();return;}
         if(k.alternatives.length==0){tap(k);return;}
@@ -386,6 +483,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     }
     @Override public void beforeOptions(){stopForEdit();}
     @Override public void alternative(String value){
+        if(findMode){altOpen=false;findInput(value);return;}
         stopForEdit();altOpen=false;
         if(isDiacritic(value))applyDiacritic(value);else insertText(value);
         refreshPredictions();
@@ -418,7 +516,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(pref("haptic",true))v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         if(pref("sound",false)){AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);if(audio!=null)audio.playSoundEffect(AudioManager.FX_KEY_CLICK);}
     }
-    @Override public boolean glideEnabled(){return panel==LETTERS&&!password&&!numeric&&!directEntry&&pref("glide",true);}
+    @Override public boolean glideEnabled(){return !findMode&&panel==LETTERS&&!password&&!numeric&&!directEntry&&pref("glide",true);}
     @Override public void cursor(int delta){
         stopForEdit();finishEmail(getCurrentInputConnection());flushManualTail();edited();for(int i=0;i<Math.abs(delta);i++)sendDownUpKeyEvents(delta>0?KeyEvent.KEYCODE_DPAD_RIGHT:KeyEvent.KEYCODE_DPAD_LEFT);scheduleRefresh();
     }
@@ -560,7 +658,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
                 boolean repeat=explicit&&personal.correctionCount(token)>=2;
                 ranked.add(new Lexicon.Correction(candidate,d,repeat?12f:2f,explicit?-1.8f:1.8f*d-.35f));
             }
-            ranked.sort(Comparator.comparingDouble(c->c.score-Math.min(1.5,personal.boost(context,c.text))));
+            ranked.sort(Comparator.comparingDouble(c->c.score-Math.min(1.5,personal.boost(context,c.text))-personal.touchBoost(token,c.text)));
         }
         return ranked;
     }
@@ -626,8 +724,9 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             });
         });
     }
-    @Override public boolean wordDeleteEnabled(){return !password&&!numeric&&pref("word_delete",true);}
+    @Override public boolean wordDeleteEnabled(){return !findMode&&!password&&!numeric&&pref("word_delete",true);}
     @Override public void deleteWords(int count){
+        if(findMode){findDelete();return;}
         if(!wordDeleteEnabled()){delete();return;}
         if(count<=0)return;
         stopForEdit();InputConnection ic=getCurrentInputConnection();if(ic==null)return;
@@ -686,7 +785,14 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private void scheduleRefresh(){main.removeCallbacks(refresh);main.postDelayed(refresh,115);}
     private void refreshPredictions(){
         if(suggestions==null||altOpen)return;
-        if(recording||finishing){displayHint(voiceStatusText.isEmpty()?"میکروفون روشن است":voiceStatusText);return;}
+        if(findMode){if(findAllowed()){renderFind();return;}clearFind();renderToolbar();}
+        if(recording||finishing){
+            displayHint(voiceStatusText.isEmpty()?"میکروفون روشن است":voiceStatusText);
+            if(recording&&job!=null){
+                TextView switcher=btn(job.language.equals("en")?"EN":"FA",p.action,p.ink,()->{if(job!=null&&recording){job.language=job.language.equals("en")?"fa":"en";refreshPredictions();}});
+                suggestions.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(0,-1,3));Ui.weight(suggestions,switcher,1,36,2);
+            }return;
+        }
         if(password){displayHint("ورودی خصوصی");return;}
         if(!hintStatus.isEmpty()){displayHint(hintStatus);return;}
         if(!privateLearning&&!numeric&&!directEntry&&(panel==LETTERS||panel==SYMBOLS||panel==KEYPAD)&&pref("suggest",true)){
@@ -720,9 +826,11 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         }
         if(lexWorker==null||lexWorker.isShutdown())return;
         final InputConnection ic=getCurrentInputConnection();if(ic==null)return;
-        final String token=prefix();final List<String> context=contextBefore(token);final Lexicon l=lex();
+        final String token=prefix();final List<String> context=contextBefore(token);
+        final boolean tokenEnglish=token.isEmpty()?english:LearningModel.languageMatches(token,true);
+        final Lexicon l=token.isEmpty()?lex():(tokenEnglish?enLex:faLex);
         if(!manualTail.isEmpty()&&learnAllowed()){manualTail=LearningModel.validWord(token)?token:"";manualContext=context;}
-        final boolean usePersonal=personalAllowed(),learning=learnAllowed(),language=english;
+        final boolean usePersonal=personalAllowed(),learning=learnAllowed(),language=tokenEnglish;
         final int revision=typedRevision,field=generation,selStart=lastSelStart,selEnd=lastSelEnd;final long request=++predictionRequest;
         lexWorker.execute(()->{
             if(revision!=typedRevision||Thread.currentThread().isInterrupted())return;
@@ -751,7 +859,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
                 candidates.add(token);
             }
             main.post(()->{
-                if(revision!=typedRevision||field!=generation||request!=predictionRequest||ic!=getCurrentInputConnection()||panel!=LETTERS||altOpen||recording||finishing||!hintStatus.isEmpty()||!pendingWord.isEmpty()||!isInputViewShown()||selStart!=lastSelStart||selEnd!=lastSelEnd)return;
+                if(findMode||revision!=typedRevision||field!=generation||request!=predictionRequest||ic!=getCurrentInputConnection()||panel!=LETTERS||altOpen||recording||finishing||!hintStatus.isEmpty()||!pendingWord.isEmpty()||!isInputViewShown()||selStart!=lastSelStart||selEnd!=lastSelEnd)return;
                 if(candidates.isEmpty())displayHint(l==null?"واژه‌نامه در حال آماده‌سازی":"فارسی • آفلاین");
                 else showCandidates(new ArrayList<>(candidates),false);
             });
@@ -791,22 +899,22 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         return info.inputType==InputType.TYPE_NULL||(kind==InputType.TYPE_CLASS_TEXT&&(v==InputType.TYPE_TEXT_VARIATION_PASSWORD||v==InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD||v==InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))||(kind==InputType.TYPE_CLASS_NUMBER&&v==InputType.TYPE_NUMBER_VARIATION_PASSWORD);
     }
     @Override public void onStartInput(EditorInfo info,boolean restarting){
-        emailArmed=false;flushManualTail();cancelRecording();clearPending();typedRevision++;hintStatus="";super.onStartInput(info,restarting);password=isPassword(info);privateLearning=info!=null&&(info.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;altOpen=false;
+        clearFind();emailArmed=false;flushManualTail();cancelRecording();clearPending();typedRevision++;hintStatus="";super.onStartInput(info,restarting);password=isPassword(info);privateLearning=info!=null&&(info.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;altOpen=false;
         int kind=info==null?0:info.inputType&InputType.TYPE_MASK_CLASS;numeric=kind==InputType.TYPE_CLASS_NUMBER||kind==InputType.TYPE_CLASS_PHONE||kind==InputType.TYPE_CLASS_DATETIME;
         int variation=info==null?0:info.inputType&InputType.TYPE_MASK_VARIATION;
         directEntry=kind==InputType.TYPE_CLASS_TEXT && ((info.inputType&InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)!=0||variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_URI);
         emailEditor=kind==InputType.TYPE_CLASS_TEXT&&(info.inputType&InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)==0&&(variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);
-        panel=numeric?KEYPAD:LETTERS;shift=false;capsLock=false;alternateSymbols=false;lastSpace=0;lastSelStart=lastSelEnd=-1;
+        panel=numeric?KEYPAD:LETTERS;shift=false;capsLock=false;alternateSymbols=false;lastSpace=0;lastSelStart=lastSelEnd=-1;if(password||privateLearning||!pref("clipboard_history",false)){clipHistory.clear();capturedClip=false;}
     }
     @Override public void onStartInputView(EditorInfo info,boolean restarting){super.onStartInputView(info,restarting);password=isPassword(info);if(outer!=null)rebuild();autoCaps();}
     @Override public void onUpdateSelection(int oldStart,int oldEnd,int newStart,int newEnd,int candidatesStart,int candidatesEnd){
         super.onUpdateSelection(oldStart,oldEnd,newStart,newEnd,candidatesStart,candidatesEnd);
         lastSelStart=newStart;lastSelEnd=newEnd;scheduleRefresh();
     }
-    @Override public void onFinishInputView(boolean finishingInput){finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInputView(finishingInput);}
-    @Override public void onFinishInput(){finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInput();}
-    @Override public void onWindowHidden(){finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);super.onWindowHidden();}
-    @Override public void onDestroy(){flushManualTail();cancelRecording();main.removeCallbacksAndMessages(null);KeyboardPrefs.of(this).unregisterOnSharedPreferenceChangeListener(prefListener);typedRevision++;if(lexWorker!=null&&!lexWorker.isShutdown()){lexWorker.execute(()->{if(personal!=null)personal.flush();});lexWorker.shutdown();}else if(personal!=null)personal.flush();if(engine!=null)engine.close();super.onDestroy();}
+    @Override public void onFinishInputView(boolean finishingInput){clearFind();finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInputView(finishingInput);}
+    @Override public void onFinishInput(){clearFind();finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInput();}
+    @Override public void onWindowHidden(){clearFind();finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);super.onWindowHidden();}
+    @Override public void onDestroy(){ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null)cm.removePrimaryClipChangedListener(clipListener);clipHistory.clear();flushManualTail();cancelRecording();main.removeCallbacksAndMessages(null);KeyboardPrefs.of(this).unregisterOnSharedPreferenceChangeListener(prefListener);typedRevision++;if(lexWorker!=null&&!lexWorker.isShutdown()){lexWorker.execute(()->{if(personal!=null)personal.flush();});lexWorker.shutdown();}else if(personal!=null)personal.flush();if(engine!=null)engine.close();super.onDestroy();}
     private void updateMic(){
         if(board!=null)board.setMicState(recording,finishing);
         android.app.Dialog dialog=getWindow();
@@ -898,7 +1006,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         flushManualTail();edited();voiceContext=contextBefore("");voiceDraft=new InlineDictation(anchor);
         final int ticket=++generation;recording=true;finishing=false;voiceStatusText="آماده‌سازی مدل آفلاین…";updateMic();refreshPredictions();
         if(dictationAudio!=null)dictationAudio.begin(pref("pause_media",true));
-        job=engine.start(english?"en":"fa",new VoiceEngine.Listener(){
+        job=engine.start(english?"en":"fa",pref("voice_auto_language",false),pref("voice_punctuation",true),new VoiceEngine.Listener(){
             private boolean valid(){return ticket==generation&&!password&&(recording||finishing)&&isInputViewShown();}
             public void state(String message){
                 if(valid()){voiceStatusText=message;refreshPredictions();}

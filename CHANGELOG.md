@@ -10,8 +10,12 @@
 - Explicit formatting suggestions for card-shaped numbers, Iranian mobile numbers and IBAN-shaped strings (no account validation or storage).
 - Forget individual learned words and associated context/corrections.
 - Password-encrypted local backup and restore of learned counts, shortcuts, emails and keyboard preferences (Android document picker; AES-GCM; no automatic cloud backup).
-- Pending: reliable mixed-language dictation (the current TinyASR API supports one language per session), adaptive touch learning beyond existing correction memory, expanded clipboard history, search/replace, and automatic dictation punctuation.
-- Host tests and syntax parsing only; signed upgrade and physical device acceptance are pending.
+- Optional offline automatic Persian/English language identification using the pinned TinyLID model at speech pauses; manual language switching is available while recording. Phrase-level mode buffers up to ten seconds and is experimental; it does not guarantee individual code-switched words.
+- Adaptive adjacent-key correction ranking based on explicit corrections across multiple words; does not move physical keys or silently rewrite known words.
+- Opt-in temporary clipboard history (RAM only, max ten entries, fifteen minutes, sensitive-field/content filters).
+- Literal search and single replacement in the current compatible Android editor, verified selection before replacement; no document or search terms stored.
+- Optional punctuation at confident speech boundaries, preserving engine-provided punctuation.
+- Host tests and syntax parsing; signed upgrade and physical device acceptance are pending.
 
 ## 2.0
 - Public open-source release for the official GitHub repository.

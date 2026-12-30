@@ -48,6 +48,7 @@ final class PersonalStore {
     synchronized int correctionsCount(){return learning.correctionsCount();}
     synchronized List<String> nearWords(List<String> context,String typed,boolean english,int limit){return learning.nearWords(context,typed,english,limit);}
     synchronized void rememberCorrection(String typed,String chosen){if(learning.rememberCorrection(typed,chosen))dirty();}
+    synchronized double touchBoost(String typed,String candidate){return learning.touchBoost(typed,candidate);}
     synchronized boolean forgetWord(String word){boolean ok=learning.forgetWord(word);if(ok)dirty();return ok;}
     synchronized int wordCount(){return learning.wordCount();}
     synchronized int contextCount(){return learning.pairCount()+learning.tripleCount();}

@@ -12,7 +12,7 @@ public final class SettingsActivity extends Activity {
     private KeyboardPrefs.Palette p;
     private LinearLayout page;
     private static final int EXPORT=81,IMPORT=82;
-    private static final String[] BOOLS={"learn","email_suggest","english","emoji_row","number_row","compact_layout","word_delete","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"};
+    private static final String[] BOOLS={"learn","email_suggest","english","emoji_row","number_row","compact_layout","word_delete","clipboard_history","voice_auto_language","voice_punctuation","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"};
     private static final String[] STRINGS={"theme","color","side"};
     private static final String[] INTS={"key_height","key_font","width"};
     private void backupPicker(boolean restore){
@@ -126,6 +126,9 @@ public final class SettingsActivity extends Activity {
         toggle("لرزش هنگام لمس کلید","haptic",true);
         toggle("صدای کلید","sound",false);
         toggle("مکث پخش صدا هنگام دیکته","pause_media",true);
+        toggle("تشخیص خودکار فارسی/انگلیسی در مکث‌های گفتار (آزمایشی)","voice_auto_language",false);
+        toggle("نشانه‌گذاری خودکار هنگام پایان جمله در دیکته","voice_punctuation",true);
+        toggle("تاریخچهٔ موقت کلیپ‌بورد (تا ۱۵ دقیقه؛ هنگام فعال بودن کیبورد)","clipboard_history",false);
         Ui.add(page,Ui.text(this,"تایپ کشیدنی در نسخهٔ اولیهٔ موتور FaBoard است. ممکن است پیشنهاد مناسب همیشه اول نباشد؛ سه گزینه نمایش داده می‌شوند.",14,p.muted,false),-2,12);
         Ui.add(page,Ui.button(this,"بازگردانی تنظیمات ظاهری و تایپ",p.action,p.ink,()->{
             SharedPreferences.Editor e=prefs.edit();for(String k:new String[]{"theme","color","key_height","key_font","width","side","emoji_row","number_row","compact_layout","word_delete","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"})e.remove(k);e.apply();render();

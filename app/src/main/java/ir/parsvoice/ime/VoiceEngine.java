@@ -22,27 +22,28 @@ final class VoiceEngine {
     }
     static final class Job {
         volatile boolean stop, cancel;
+        volatile String language;
         void finish() { stop=true; }
         void cancel() { cancel=true; stop=true; }
     }
     private final Context context;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
-    private long model;
+    private long model,lid;
     private Job current;
     private volatile boolean closed;
     VoiceEngine(Context context) { this.context=context.getApplicationContext(); }
-    Job start(String lang, Listener listener) {
+    Job start(String lang,boolean autoLanguage,boolean punctuation, Listener listener) {
         if(closed) throw new IllegalStateException("Engine closed");
         if(current!=null) current.cancel();
-        Job job=new Job(); current=job;
-        worker.execute(()->record(job,lang,listener));
+        Job job=new Job(); job.language=lang;current=job;
+        worker.execute(()->record(job,lang,autoLanguage,punctuation,listener));
         return job;
     }
     void close() {
         closed=true;
         if(current!=null) current.cancel();
-        worker.execute(()->{if(model!=0){NativeAsr.freeModel(model);model=0;}});
+        worker.execute(()->{if(model!=0){NativeAsr.freeModel(model);model=0;}if(lid!=0){NativeAsr.freeLid(lid);lid=0;}});
         worker.shutdown();
     }
     private void post(Job job,Runnable action) {
@@ -69,7 +70,26 @@ final class VoiceEngine {
         File vad=unpack("silero_vad.onnx.gz","silero_vad.onnx");
         model=NativeAsr.load(asr.getAbsolutePath(),vad.getAbsolutePath(),2);
     }
-    private void record(Job job,String lang,Listener listener) {
+    private boolean ensureLid(){
+        if(lid!=0)return true;
+        try{
+            File m=unpack("tinylid.bin.gz","tinylid.bin"),v=unpack("silero_vad.onnx.gz","silero_vad.onnx");
+            lid=NativeAsr.loadLid(java.nio.file.Files.readAllBytes(m.toPath()),java.nio.file.Files.readAllBytes(v.toPath()));return lid!=0;
+        }catch(Exception|LinkageError e){return false;}
+    }
+    private String transcribeSegment(short[] data,String fallback,boolean punctuation){
+        if(data.length==0)return "";
+        long s=0;
+        try{
+            String detected=NativeAsr.detectLanguage(lid,data,fallback);if(detected.isEmpty())return "";
+            s=NativeAsr.start(model,detected);Transcript transcript=new Transcript(detected,punctuation);
+            for(int i=0;i<data.length;i+=3200){int n=Math.min(3200,data.length-i);short[] chunk=java.util.Arrays.copyOfRange(data,i,i+n);
+                try{transcript.apply(NativeAsr.push(s,chunk,n));}finally{java.util.Arrays.fill(chunk,(short)0);}}
+            transcript.apply(NativeAsr.finish(s));return transcript.finalText();
+        }catch(org.json.JSONException e){throw new IllegalStateException(e);}
+        finally{if(s!=0)NativeAsr.freeSession(s);java.util.Arrays.fill(data,(short)0);}
+    }
+    private void record(Job job,String lang,boolean autoLanguage,boolean punctuation,Listener listener) {
         AudioRecord audio=null;
         long session=0;
         try {
@@ -77,7 +97,9 @@ final class VoiceEngine {
             post(job,()->listener.state("آماده‌سازی مدل آفلاین…"));
             ensureModel();
             if(job.stop) {post(job,()->listener.result(""));return;}
-            session=NativeAsr.start(model,lang);
+            boolean detect=autoLanguage&&ensureLid();
+            if(!detect){session=NativeAsr.start(model,lang);if(autoLanguage)post(job,()->listener.state("مدل تشخیص زبان در دسترس نیست؛ زبان انتخابی فعال است"));}
+            else post(job,()->listener.state("تشخیص زبان در مکث‌های گفتار…"));
             int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
             if(min<=0) throw new IOException("میکروفون ۱۶ کیلوهرتز در دسترس نیست");
             audio=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
@@ -88,7 +110,8 @@ final class VoiceEngine {
             post(job,()->listener.state("در حال شنیدن…"));
             short[] samples=new short[3200];
             long total=0;
-            Transcript transcript=new Transcript();
+            Transcript transcript=new Transcript(lang,punctuation);
+            SpeechSegments segments=detect?new SpeechSegments():null;String completed="";String activeLanguage=lang;
             // Five-minute guard: prevents abandoned microphone sessions and unbounded text.
             while(!job.stop && total<16000L*300L) {
                 int count=audio.read(samples,0,samples.length,AudioRecord.READ_BLOCKING);
@@ -98,8 +121,19 @@ final class VoiceEngine {
                 int peak=0;
                 for(int i=0;i<count;i++) peak=Math.max(peak,Math.abs((int)samples[i]));
                 if(job.cancel) break;
-                transcript.apply(NativeAsr.push(session,samples,count));
-                String now=transcript.preview();
+                String now;
+                if(detect){
+                    if(segments.append(samples,count))completed=DictationText.join(completed,transcribeSegment(segments.take(),job.language,punctuation));
+                    now=completed;
+                }else{
+                    String requested=job.language;
+                    if(!requested.equals(activeLanguage)){
+                        transcript.apply(NativeAsr.finish(session));completed=DictationText.join(completed,transcript.finalText());
+                        NativeAsr.freeSession(session);session=0;session=NativeAsr.start(model,requested);activeLanguage=requested;
+                        transcript=new Transcript(activeLanguage,punctuation);
+                    }
+                    transcript.apply(NativeAsr.push(session,samples,count));now=DictationText.join(completed,transcript.preview());
+                }
                 int seconds=(int)(total/16000L), level=Math.min(100,(int)(Math.sqrt(peak/32768.0)*100));
                 post(job,()->listener.preview(now,seconds,level));
             }
@@ -107,8 +141,9 @@ final class VoiceEngine {
             post(job,listener::captureStopped);
             if(!job.cancel) {
                 post(job,()->listener.state("در حال نهایی‌سازی متن…"));
-                transcript.apply(NativeAsr.finish(session));
-                final String text=transcript.finalText();
+                final String text;
+                if(detect)text=DictationText.join(completed,transcribeSegment(segments.take(),job.language,punctuation));
+                else{transcript.apply(NativeAsr.finish(session));text=DictationText.join(completed,transcript.finalText());}
                 post(job,()->listener.result(text));
             }
         } catch(Exception|LinkageError e) {

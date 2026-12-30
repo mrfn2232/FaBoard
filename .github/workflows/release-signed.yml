@@ -1,0 +1,102 @@
+name: Publish verified and signed FaBoard release
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PUBLISH to create the stable release from main"
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: faboard-official-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'PUBLISH'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare tools and pinned model assets
+        shell: bash
+        run: |
+          set -eu
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          manager="$(command -v sdkmanager || true)"
+          if [[ -z "$manager" && -d "$ANDROID_SDK_ROOT/cmdline-tools" ]]; then
+            manager="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          fi
+          if [[ -z "$manager" ]]; then
+            curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/android-cli.zip"
+            unzip -q "$RUNNER_TEMP/android-cli.zip" -d "$RUNNER_TEMP/android-cli"
+            mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
+            mv "$RUNNER_TEMP/android-cli/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/11.0"
+            manager="$ANDROID_SDK_ROOT/cmdline-tools/11.0/bin/sdkmanager"
+          fi
+          (set +o pipefail; yes | "$manager" --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null)
+          "$manager" --sdk_root="$ANDROID_SDK_ROOT" --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          python3 tools/fetch_models.py
+          bash tools/test_host.sh
+      - name: Sign and verify original identity
+        shell: bash
+        env:
+          FABOARD_KEYSTORE_B64: ${{ secrets.FABOARD_KEYSTORE_B64 }}
+          FABOARD_STORE_PASS: ${{ secrets.FABOARD_STORE_PASS }}
+          FABOARD_KEY_PASS: ${{ secrets.FABOARD_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          : "${FABOARD_KEYSTORE_B64:?Configure the original signing key in Actions secrets}"
+          : "${FABOARD_STORE_PASS:?Configure store password}"
+          : "${FABOARD_KEY_PASS:?Configure key password}"
+          umask 077
+          export PARSVOICE_KEYSTORE="$RUNNER_TEMP/faboard-original.jks"
+          trap 'rm -f "$PARSVOICE_KEYSTORE"' EXIT
+          printf '%s' "$FABOARD_KEYSTORE_B64" | base64 --decode > "$PARSVOICE_KEYSTORE"
+          unset FABOARD_KEYSTORE_B64
+          bash build.sh
+          version="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/src/main/AndroidManifest.xml | head -n1)"
+          code="$(sed -n 's/.*android:versionCode="\([0-9]*\)".*/\1/p' app/src/main/AndroidManifest.xml | head -n1)"
+          apk="build/out/FaBoard-v$version-arm64.apk"
+          bt="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/cert.txt"
+          test "$(grep 'Signer #1 certificate SHA-256 digest:' "$RUNNER_TEMP/cert.txt" | awk '{print $NF}')" = '6f1a4354a0dc2e46aa819d026259214027887cab5e1fb13c44eacba7aac02656'
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          "$bt/aapt2" dump badging "$apk" | grep -F "package: name='ir.parsvoice.ime' versionCode='$code' versionName='$version'"
+          mkdir -p deliverables
+          cp "$apk" deliverables/
+          export VERSION="$version"
+          python3 - <<'PY'
+          import os, subprocess, zipfile
+          from pathlib import Path
+          version=os.environ["VERSION"]
+          files=set(subprocess.check_output(["git","ls-files","-z"]).decode().strip("\0").split("\0"))
+          files.update(str(p) for p in Path("app/src/main/assets").glob("*.gz"))
+          with zipfile.ZipFile(f"deliverables/FaBoard-v{version}-Source.zip","w",zipfile.ZIP_DEFLATED) as z:
+              for name in sorted(files):
+                  p=Path(name)
+                  if p.is_file() and p.suffix.lower() not in {".jks",".keystore",".p12",".pem"}: z.write(p,name)
+          PY
+          (cd deliverables && sha256sum "FaBoard-v$version-arm64.apk" "FaBoard-v$version-Source.zip" > "FaBoard-v$version-SHA256SUMS.txt")
+          echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "RELEASE_CODE=$code" >> "$GITHUB_ENV"
+      - name: Publish stable release after verification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver="$RELEASE_VERSION"
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          if gh release view "v$ver" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists; refusing to overwrite."; exit 1; fi
+          gh release create "v$ver" "deliverables/FaBoard-v$ver-arm64.apk" "deliverables/FaBoard-v$ver-Source.zip" "deliverables/FaBoard-v$ver-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FaBoard $ver" --notes-file RELEASE_NOTES.md --latest
+          gh release view "v$ver" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease,assets
