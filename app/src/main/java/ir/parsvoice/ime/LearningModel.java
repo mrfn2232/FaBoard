@@ -108,6 +108,14 @@ final class LearningModel {
         return new ArrayList<>(out);
     }
     synchronized int count(String word){Stat s=words.get(key(word));return s==null?0:s.count;}
+    synchronized boolean forgetWord(String word){
+        String w=key(word);if(w.isEmpty())return false;
+        boolean changed=words.remove(w)!=null;
+        changed|=fixes.entrySet().removeIf(e->e.getKey().equals(w)||key(e.getValue().display).equals(w));
+        changed|=pairs.keySet().removeIf(k->Arrays.asList(k.split("\t")).contains(w));
+        changed|=triples.keySet().removeIf(k->Arrays.asList(k.split("\t")).contains(w));
+        return changed;
+    }
     synchronized int wordCount(){return words.size();}
     synchronized int pairCount(){return pairs.size();}
     synchronized int tripleCount(){return triples.size();}

@@ -15,3 +15,5 @@ The only outbound network feature is update checking and user-requested update d
 
 صدای میکروفون، متن تایپ‌شده، دیکشنری و اطلاعات شخصی به GitHub ارسال نمی‌شوند. بررسی خودکار نسخه قابل غیرفعال‌کردن است. برای استفادهٔ عادی، اتصال اینترنت لازم نیست.
 
+
+An explicit encrypted backup can include learned word/context counts, manually defined phrases, learned email addresses and keyboard preferences. The user chooses the destination via Android and supplies a password; the app does not upload backups. Restoring replaces these categories. Clipboard pins and update metadata are excluded. Identifier-format suggestions are computed from the current editor and never persisted by this feature.

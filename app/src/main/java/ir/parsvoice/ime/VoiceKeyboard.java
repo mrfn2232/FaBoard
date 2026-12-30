@@ -689,6 +689,18 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(recording||finishing){displayHint(voiceStatusText.isEmpty()?"میکروفون روشن است":voiceStatusText);return;}
         if(password){displayHint("ورودی خصوصی");return;}
         if(!hintStatus.isEmpty()){displayHint(hintStatus);return;}
+        if(!privateLearning&&!numeric&&!directEntry&&(panel==LETTERS||panel==SYMBOLS||panel==KEYPAD)&&pref("suggest",true)){
+            InputConnection input=getCurrentInputConnection();
+            CharSequence left=input==null?null:input.getTextBeforeCursor(64,0);
+            String id=TypingTools.identifierTail(left==null?"":left.toString()),formatted=TypingTools.formatIdentifier(id);
+            if(!formatted.isEmpty()&&!formatted.equals(id)){
+                predictionRequest++;suggestions.removeAllViews();final int revision=typedRevision,field=generation;
+                TextView format=btn(formatted,p.chip,p.ink,()->{
+                    if(revision!=typedRevision||field!=generation||input!=getCurrentInputConnection()||password||privateLearning)return;
+                    edited();replaceSuffix(input,id,formatted);scheduleRefresh();
+                });format.setTextSize(14);Ui.weight(suggestions,format,1,36,2);return;
+            }
+        }
         if(panel==KEYPAD){numberPadTools();return;}
         if((panel==LETTERS||panel==SYMBOLS)&&emailAllowed()&&pref("suggest",true)){
             String typed=emailTail(getCurrentInputConnection());List<String> emails=personal.emailSuggestions(typed);
@@ -721,6 +733,11 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             }else{
                 if(usePersonal)candidates.addAll(personal.expansions(token,false,3));
                 if(candidates.isEmpty())candidates.add(token);
+                if(!privateLearning&&token.length()>=2&&(l==null||!l.contains(token))){
+                    String converted=TypingTools.otherLayout(token,language);
+                    Lexicon other=language?faLex:enLex;
+                    if(!converted.isEmpty()&&other!=null&&other.contains(converted))candidates.add(converted);
+                }
                 if(learning){
                     String fixed=personal.chosenCorrection(token);
                     if(!fixed.isEmpty())candidates.add(Lexicon.matchCase(token,fixed));

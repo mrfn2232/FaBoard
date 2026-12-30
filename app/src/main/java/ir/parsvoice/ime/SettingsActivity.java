@@ -11,6 +11,54 @@ public final class SettingsActivity extends Activity {
     private SharedPreferences prefs;
     private KeyboardPrefs.Palette p;
     private LinearLayout page;
+    private static final int EXPORT=81,IMPORT=82;
+    private static final String[] BOOLS={"learn","email_suggest","english","emoji_row","number_row","compact_layout","word_delete","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"};
+    private static final String[] STRINGS={"theme","color","side"};
+    private static final String[] INTS={"key_height","key_font","width"};
+    private void backupPicker(boolean restore){
+        android.content.Intent intent=new android.content.Intent(restore?android.content.Intent.ACTION_OPEN_DOCUMENT:android.content.Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);intent.setType("application/octet-stream");
+        if(!restore)intent.putExtra(android.content.Intent.EXTRA_TITLE,"FaBoard-backup.fbk");
+        try{startActivityForResult(intent,restore?IMPORT:EXPORT);}catch(Exception e){Toast.makeText(this,"انتخاب فایل ممکن نشد",Toast.LENGTH_LONG).show();}
+    }
+    @Override protected void onActivityResult(int request,int result,android.content.Intent data){
+        super.onActivityResult(request,result,data);
+        if((request!=EXPORT&&request!=IMPORT)||result!=RESULT_OK||data==null||data.getData()==null)return;
+        boolean restore=request==IMPORT;android.net.Uri uri=data.getData();
+        EditText pass=new EditText(this);pass.setSingleLine(true);pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        new android.app.AlertDialog.Builder(this).setTitle(restore?"بازیابی نسخهٔ پشتیبان":"رمز نسخهٔ پشتیبان").setMessage(restore?"بازیابی، یادگیری و تنظیمات فعلی را با داده‌های فایل جایگزین می‌کند. رمز فایل را وارد کنید.":"حداقل ۸ نویسه؛ این رمز برای بازیابی لازم است. فایل شامل دیکشنری و ایمیل‌های ذخیره‌شده است.").setView(pass).setNegativeButton("لغو",null).setPositiveButton(restore?"بازیابی":"ذخیره",(d,w)->{
+            char[] password=pass.getText().toString().toCharArray();pass.setText("");
+            if(password.length<8){java.util.Arrays.fill(password,'\0');Toast.makeText(this,"رمز حداقل ۸ نویسه لازم است",Toast.LENGTH_LONG).show();return;}
+            new Thread(()->{
+                try{
+                    if(restore){
+                        byte[] raw;
+                        try(java.io.InputStream in=getContentResolver().openInputStream(uri);java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+                            if(in==null)throw new java.io.IOException();
+                            byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>BackupCodec.MAX+48)throw new java.io.IOException();out.write(b,0,n);}raw=out.toByteArray();
+                        }
+                        org.json.JSONObject json=new org.json.JSONObject(new String(BackupCodec.decrypt(raw,password),java.nio.charset.StandardCharsets.UTF_8));
+                        if(json.getInt("format")!=1)throw new java.io.IOException();
+                        org.json.JSONObject settings=json.getJSONObject("settings");
+                        SharedPreferences.Editor editor=prefs.edit();
+                        for(String k:BOOLS){if(settings.has(k))editor.putBoolean(k,settings.getBoolean(k));else editor.remove(k);}
+                        for(String k:STRINGS){if(settings.has(k))editor.putString(k,settings.getString(k));else editor.remove(k);}
+                        for(String k:INTS){if(settings.has(k)){int v=settings.getInt(k);int low=k.equals("width")?68:k.equals("key_height")?36:16,high=k.equals("width")?100:k.equals("key_height")?64:26;if(v<low||v>high)throw new java.io.IOException();editor.putInt(k,v);}else editor.remove(k);}
+                        PersonalStore.get(this).restoreSnapshot(json.getJSONObject("personal"));if(!editor.commit())throw new java.io.IOException();
+                    }else{
+                        org.json.JSONObject settings=new org.json.JSONObject();java.util.Map<String,?> all=prefs.getAll();
+                        for(String k:BOOLS)if(all.containsKey(k))settings.put(k,all.get(k));for(String k:STRINGS)if(all.containsKey(k))settings.put(k,all.get(k));for(String k:INTS)if(all.containsKey(k))settings.put(k,all.get(k));
+                        org.json.JSONObject json=new org.json.JSONObject().put("format",1).put("settings",settings).put("personal",PersonalStore.get(this).snapshot());
+                        byte[] encrypted=BackupCodec.encrypt(json.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),password);
+                        try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new java.io.IOException();out.write(encrypted);}
+                    }
+                    runOnUiThread(()->{Toast.makeText(this,restore?"بازیابی شد":"پشتیبان ذخیره شد",Toast.LENGTH_LONG).show();if(restore)render();});
+                }catch(Exception failure){runOnUiThread(()->Toast.makeText(this,"عملیات ناموفق؛ رمز یا فایل را بررسی کنید",Toast.LENGTH_LONG).show());}
+                finally{java.util.Arrays.fill(password,'\0');}
+            },"faboard-backup").start();
+        }).show();
+    }
     @Override public void onCreate(Bundle b){super.onCreate(b);prefs=KeyboardPrefs.of(this);render();}
     private void render(){
         p=KeyboardPrefs.palette(this);
@@ -26,6 +74,7 @@ public final class SettingsActivity extends Activity {
         Ui.add(page,Ui.text(this,"تنظیمات FaBoard",27,p.ink,true),-2,20);
         Ui.add(page,Ui.button(this,"دیکشنری شخصی و یادگیری از نوشته‌ها",p.accent,p.accentText,()->startActivity(new android.content.Intent(this,DictionaryActivity.class))),50,12);
         toggle("یادگیری شخصی از تایپ‌های جدید (آفلاین)","learn",true);
+        LinearLayout backup=Ui.row(this);Ui.weight(backup,Ui.button(this,"پشتیبان‌گیری",p.action,p.ink,()->backupPicker(false)),1,46,2);Ui.weight(backup,Ui.button(this,"بازیابی",p.action,p.ink,()->backupPicker(true)),1,46,2);Ui.add(page,backup,-2,6);
         toggle("پیشنهاد ایمیل‌های قبلی از دو نویسه (آفلاین)","email_suggest",true);
         Ui.add(page,Ui.button(this,"پاک کردن حافظهٔ ایمیل‌ها",p.action,p.ink,()->new android.app.AlertDialog.Builder(this).setMessage("ایمیل‌های یادگرفته‌شده پاک شوند؟").setNegativeButton("لغو",null).setPositiveButton("پاک کردن",(dialog,which)->PersonalStore.get(this).clearEmails()).show()),42,8);
         Ui.add(page,Ui.text(this,"ظاهر و چیدمان",18,p.accent,true),-2,20);

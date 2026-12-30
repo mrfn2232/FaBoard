@@ -16,9 +16,9 @@ final class PersonalStore {
     private final java.util.concurrent.ExecutorService writer=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Runnable saveTask=()->writer.execute(this::flush);
     private LearningModel learning;
-    private final EmailMemory emails;
+    private EmailMemory emails;
     private boolean changed;
-    private final ShortcutBook shortcuts=new ShortcutBook();
+    private ShortcutBook shortcuts=new ShortcutBook();
     private PersonalStore(Context c){
         prefs=c.getSharedPreferences("faboard_personal",Context.MODE_PRIVATE);
         emails=EmailMemory.decode(prefs.getString("emails",""));
@@ -48,6 +48,7 @@ final class PersonalStore {
     synchronized int correctionsCount(){return learning.correctionsCount();}
     synchronized List<String> nearWords(List<String> context,String typed,boolean english,int limit){return learning.nearWords(context,typed,english,limit);}
     synchronized void rememberCorrection(String typed,String chosen){if(learning.rememberCorrection(typed,chosen))dirty();}
+    synchronized boolean forgetWord(String word){boolean ok=learning.forgetWord(word);if(ok)dirty();return ok;}
     synchronized int wordCount(){return learning.wordCount();}
     synchronized int contextCount(){return learning.pairCount()+learning.tripleCount();}
     synchronized LearningModel.Event observe(List<String> context,String word){
@@ -60,6 +61,19 @@ final class PersonalStore {
     synchronized void rememberEmail(String token){if(emails.remember(token))prefs.edit().putString("emails",emails.encode()).apply();}
     synchronized void clearEmails(){emails.clear();prefs.edit().remove("emails").apply();}
     synchronized void clearLearning(){learning=new LearningModel();clearEmails();changed=true;flush();}
+    synchronized JSONObject snapshot() throws JSONException{
+        JSONObject o=new JSONObject();o.put("counts",learning.encode());o.put("emails",emails.encode());
+        JSONArray a=new JSONArray();for(ShortcutBook.Entry entry:shortcuts.list())a.put(new JSONObject().put("key",entry.key).put("phrase",entry.phrase));o.put("shortcuts",a);return o;
+    }
+    synchronized void restoreSnapshot(JSONObject o)throws JSONException{
+        String counts=o.getString("counts"),mail=o.getString("emails");
+        if(!counts.startsWith("L1\n")||counts.length()>9000000||mail.length()>30000)throw new JSONException("Invalid backup");
+        LearningModel next=LearningModel.decode(counts);EmailMemory nextEmails=EmailMemory.decode(mail);ShortcutBook nextBook=new ShortcutBook();
+        JSONArray a=o.getJSONArray("shortcuts");if(a.length()>300)throw new JSONException("Too many shortcuts");
+        for(int i=0;i<a.length();i++){JSONObject e=a.getJSONObject(i);String k=e.getString("key"),v=e.getString("phrase");if(!ShortcutBook.valid(k,v))throw new JSONException("Invalid shortcut");nextBook.restore(k,v);}
+        if(!prefs.edit().putString("counts",next.encode()).putString("emails",nextEmails.encode()).putString("shortcuts",a.toString()).commit())throw new JSONException("Write failed");
+        learning=next;emails=nextEmails;shortcuts=nextBook;changed=false;handler.removeCallbacks(saveTask);
+    }
     private void dirty(){changed=true;handler.removeCallbacks(saveTask);handler.postDelayed(saveTask,850);}
     synchronized void flush(){handler.removeCallbacks(saveTask);if(changed){changed=false;prefs.edit().putString("counts",learning.encode()).apply();}}
 }

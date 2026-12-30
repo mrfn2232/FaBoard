@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 d="$(mktemp -d)"; trap 'rm -rf "$d"' EXIT
 src=app/src/main/java/ir/parsvoice/ime
-javac -encoding UTF-8 -d "$d" "$src"/{UpdatePolicy,DictationAudioPolicy,FastTouch,NumberLayout,Lexicon,LearningModel,ShortcutBook,InlineDictation,AlternativeGrid,KeyAlternatives,EmailMemory,WordDeletion}.java tests/*.java
-for test in WordDeletionTest EmailMemoryTest UpdatePolicyTest DictationAudioPolicyTest FastTouchTest NumberLayoutTest CorrectionMemoryTest InlineDictationTest AlternativeGridTest KeyAlternativesTest LexiconTest PersonalLearningTest; do
+javac -encoding UTF-8 -d "$d" "$src"/{BackupCodec,TypingTools,UpdatePolicy,DictationAudioPolicy,FastTouch,NumberLayout,Lexicon,LearningModel,ShortcutBook,InlineDictation,AlternativeGrid,KeyAlternatives,EmailMemory,WordDeletion}.java tests/*.java
+for test in BackupCodecTest TypingToolsTest WordDeletionTest EmailMemoryTest UpdatePolicyTest DictationAudioPolicyTest FastTouchTest NumberLayoutTest CorrectionMemoryTest InlineDictationTest AlternativeGridTest KeyAlternativesTest LexiconTest PersonalLearningTest; do
   echo "=== $test ==="
   java -cp "$d" "ir.parsvoice.ime.$test" app/src/main/assets/lexicon-fa.tsv.gz app/src/main/assets/lexicon-en.tsv.gz
 done

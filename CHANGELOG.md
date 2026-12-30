@@ -6,6 +6,13 @@
 - English shift symbol row and selectable Classic or familiar phone-style keyboard layout; alternate symbols in the familiar English layout.
 - Optional word-at-a-time Backspace hold and repeat; left drag previews a word count and deletes on release; ordinary tap still removes a character or undoes autocorrection. Password and numeric inputs retain character deletion.
 
+- Explicit wrong-layout suggestions when the converted word exists in the other dictionary.
+- Explicit formatting suggestions for card-shaped numbers, Iranian mobile numbers and IBAN-shaped strings (no account validation or storage).
+- Forget individual learned words and associated context/corrections.
+- Password-encrypted local backup and restore of learned counts, shortcuts, emails and keyboard preferences (Android document picker; AES-GCM; no automatic cloud backup).
+- Pending: reliable mixed-language dictation (the current TinyASR API supports one language per session), adaptive touch learning beyond existing correction memory, expanded clipboard history, search/replace, and automatic dictation punctuation.
+- Host tests and syntax parsing only; signed upgrade and physical device acceptance are pending.
+
 ## 2.0
 - Public open-source release for the official GitHub repository.
 - Checked GitHub Releases updater: approximate 24-hour automatic checks, manual checks, optional notification and explicit download/install.
