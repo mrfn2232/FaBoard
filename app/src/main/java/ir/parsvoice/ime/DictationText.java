@@ -4,6 +4,7 @@ final class DictationText {
     static String join(String a,String b){
         a=a==null?"":a.trim();b=b==null?"":b.trim();if(a.isEmpty())return b;if(b.isEmpty())return a;return a+" "+b;
     }
+    static String preferRevision(String live,String revision){return revision==null||revision.trim().isEmpty()?live:revision;}
     /** Only add punctuation at a confident end-of-turn; preserve engine punctuation. */
     static String endSentence(String text,String lang){
         if(text==null||text.trim().isEmpty())return "";
