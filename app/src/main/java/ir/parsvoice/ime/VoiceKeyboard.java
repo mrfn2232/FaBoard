@@ -1074,13 +1074,16 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         flushManualTail();edited();voiceContext=contextBefore("");voiceDraft=new InlineDictation(anchor);
         final int ticket=++generation;recording=true;finishing=false;voiceStatusText="آماده‌سازی مدل آفلاین…";updateMic();refreshPredictions();
         if(dictationAudio!=null)dictationAudio.begin(pref("pause_media",true));
-        job=engine.start(english?"en":"fa",pref("voice_auto_language",false),pref("voice_punctuation",true),new VoiceEngine.Listener(){
+        job=engine.start(english?"en":"fa",pref("voice_auto_language",false),pref("voice_punctuation",true),pref("voice_paragraph",false),KeyboardPrefs.value(this,"voice_silence_seconds",0),new VoiceEngine.Listener(){
             private boolean valid(){return ticket==generation&&!password&&(recording||finishing)&&isInputViewShown();}
             public void state(String message){
                 if(valid()){voiceStatusText=message;refreshPredictions();}
             }
             public void captureStopped(){
-                if(valid()&&dictationAudio!=null)dictationAudio.end();
+                if(valid()){
+                    if(dictationAudio!=null)dictationAudio.end();
+                    if(recording){recording=false;finishing=true;voiceStatusText="در حال تکمیل دیکته…";updateMic();refreshPredictions();}
+                }
             }
             public void preview(String text,int seconds,int level){
                 if(!valid()||!applyLiveText(text))return;

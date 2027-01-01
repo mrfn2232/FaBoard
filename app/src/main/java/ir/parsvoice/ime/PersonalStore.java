@@ -58,6 +58,12 @@ final class PersonalStore {
     }
     synchronized void undo(LearningModel.Event event){if(event!=null){learning.undo(event);dirty();}}
     synchronized int learnText(String text){int n=learning.learnText(text,3000);if(n>0){dirty();flush();}return n;}
+    synchronized List<LearnedEntry> learnedEntries(int category){return category==LearnedEntry.EMAIL?emails.entries():learning.entries(category);}
+    synchronized int emailCount(){return emails.size();}
+    synchronized int deleteLearned(int category,Set<String> ids){
+        if(category==LearnedEntry.EMAIL){int n=emails.deleteEntries(ids);if(n>0)prefs.edit().putString("emails",emails.encode()).apply();return n;}
+        int n=learning.deleteEntries(category,ids);if(n>0){dirty();flush();}return n;
+    }
     synchronized List<String> emailSuggestions(String prefix){return emails.suggest(prefix);}
     synchronized void rememberEmail(String token){if(emails.remember(token))prefs.edit().putString("emails",emails.encode()).apply();}
     synchronized void clearEmails(){emails.clear();prefs.edit().remove("emails").apply();}

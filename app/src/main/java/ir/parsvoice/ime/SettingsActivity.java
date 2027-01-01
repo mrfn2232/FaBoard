@@ -12,9 +12,9 @@ public final class SettingsActivity extends Activity {
     private KeyboardPrefs.Palette p;
     private LinearLayout page;
     private static final int EXPORT=81,IMPORT=82;
-    private static final String[] BOOLS={"learn","email_suggest","english","emoji_row","number_row","compact_layout","word_delete","clipboard_history","voice_auto_language","voice_punctuation","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"};
+    private static final String[] BOOLS={"learn","email_suggest","english","emoji_row","number_row","compact_layout","word_delete","clipboard_history","voice_auto_language","voice_punctuation","voice_paragraph","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"};
     private static final String[] STRINGS={"theme","color","side"};
-    private static final String[] INTS={"key_height","key_font","width"};
+    private static final String[] INTS={"key_height","key_font","width","voice_silence_seconds"};
     private void backupPicker(boolean restore){
         android.content.Intent intent=new android.content.Intent(restore?android.content.Intent.ACTION_OPEN_DOCUMENT:android.content.Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);intent.setType("application/octet-stream");
@@ -44,7 +44,7 @@ public final class SettingsActivity extends Activity {
                         SharedPreferences.Editor editor=prefs.edit();
                         for(String k:BOOLS){if(settings.has(k))editor.putBoolean(k,settings.getBoolean(k));else editor.remove(k);}
                         for(String k:STRINGS){if(settings.has(k))editor.putString(k,settings.getString(k));else editor.remove(k);}
-                        for(String k:INTS){if(settings.has(k)){int v=settings.getInt(k);int low=k.equals("width")?68:k.equals("key_height")?36:16,high=k.equals("width")?100:k.equals("key_height")?64:26;if(v<low||v>high)throw new java.io.IOException();editor.putInt(k,v);}else editor.remove(k);}
+                        for(String k:INTS){if(settings.has(k)){int v=settings.getInt(k);int low=k.equals("width")?68:k.equals("key_height")?36:16,high=k.equals("width")?100:k.equals("key_height")?64:26;if(k.equals("voice_silence_seconds")?!SilenceStop.validSeconds(v):v<low||v>high)throw new java.io.IOException();editor.putInt(k,v);}else editor.remove(k);}
                         PersonalStore.get(this).restoreSnapshot(json.getJSONObject("personal"));if(!editor.commit())throw new java.io.IOException();
                     }else{
                         org.json.JSONObject settings=new org.json.JSONObject();java.util.Map<String,?> all=prefs.getAll();
@@ -128,6 +128,16 @@ public final class SettingsActivity extends Activity {
         toggle("مکث پخش صدا هنگام دیکته","pause_media",true);
         toggle("تشخیص خودکار فارسی/انگلیسی با تایپ زنده (آزمایشی)","voice_auto_language",false);
         toggle("نشانه‌گذاری خودکار هنگام پایان جمله در دیکته","voice_punctuation",true);
+        toggle("پاراگراف‌بندی متن طولانی در دیکتهٔ تک‌زبانه (آفلاین، آزمایشی)","voice_paragraph",false);
+        int[] times={0,5,8,15,30};String[] labels={"دستی (غیرفعال)","۵ ثانیه","۸ ثانیه","۱۵ ثانیه","۳۰ ثانیه"};
+        TextView silence=Ui.button(this,"توقف پس از سکوت: "+silenceLabel(times,labels),p.action,p.ink,()->{});
+        silence.setOnClickListener(v->{
+            int checked=0;for(int i=0;i<times.length;i++)if(times[i]==prefs.getInt("voice_silence_seconds",0))checked=i;
+            new android.app.AlertDialog.Builder(this).setTitle("توقف خودکار دیکته پس از سکوت").setSingleChoiceItems(labels,checked,(d,which)->{
+                prefs.edit().putInt("voice_silence_seconds",times[which]).apply();
+                silence.setText("توقف پس از سکوت: "+labels[which]);d.dismiss();
+            }).setNegativeButton("لغو",null).show();
+        });Ui.add(page,silence,46,5);
         toggle("تاریخچهٔ موقت کلیپ‌بورد (تا ۱۵ دقیقه؛ هنگام فعال بودن کیبورد)","clipboard_history",false);
         Ui.add(page,Ui.text(this,"تایپ کشیدنی در نسخهٔ اولیهٔ موتور FaBoard است. ممکن است پیشنهاد مناسب همیشه اول نباشد؛ سه گزینه نمایش داده می‌شوند.",14,p.muted,false),-2,12);
         Ui.add(page,Ui.button(this,"بازگردانی تنظیمات ظاهری و تایپ",p.action,p.ink,()->{
@@ -135,8 +145,9 @@ public final class SettingsActivity extends Activity {
         }),48,18);
         Ui.add(page,Ui.text(this,"یادگیری واژه‌ها، ارتباط آن‌ها و اصلاح‌های انتخابی فقط روی گوشی انجام می‌شود. در فیلدهای خصوصی غیرفعال است. می‌توانی آن را خاموش و داده‌ها را در دیکشنری شخصی پاک کنی.",13,p.muted,false),-2,14);
         Ui.add(page,Ui.button(this,"به‌روزرسانی برنامه",p.accent,p.accentText,()->startActivity(new android.content.Intent(this,UpdateActivity.class))),48,16);
-        Ui.add(page,Ui.text(this,"نسخه ۲.۱ · پردازش آفلاین؛ اینترنت فقط برای به‌روزرسانی",12,p.muted,false),-2,18);
+        Ui.add(page,Ui.text(this,"نسخه "+UpdateManager.version(this)+" · پردازش آفلاین؛ اینترنت فقط برای به‌روزرسانی",12,p.muted,false),-2,18);
     }
+    private String silenceLabel(int[] times,String[] labels){int current=prefs.getInt("voice_silence_seconds",0);for(int i=0;i<times.length;i++)if(times[i]==current)return labels[i];return labels[0];}
     private void addChoice(LinearLayout row,String label,String value){
         boolean selected=prefs.getString("side","center").equals(value);
         TextView b=Ui.button(this,label,selected?p.accent:p.action,selected?p.accentText:p.ink,()->{prefs.edit().putString("side",value).apply();render();});Ui.weight(row,b,1,41,2);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.4
+- Browse, search and selectively remove learned words, two/three-word contexts, corrections and saved email addresses without clearing the entire dictionary.
+- Optional automatic dictation stop after 5, 8, 15 or 30 seconds of quiet; manual remains default.
+- Experimental offline paragraph formatting in single-language dictation with the pinned upstream TinyASR TinyPar model (Apache-2.0).
+
 ## 2.1.3
 - Respect IME insets on Android 15+ and reveal the focused dictionary edit box.
 - Enable explicit glide in ordinary NO_SUGGESTIONS text fields, recognize fast DOWN/UP swipes and preserve the first gesture during dictionary warmup.
