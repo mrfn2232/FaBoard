@@ -39,6 +39,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private boolean findMode,findReplacing;private String findNeedle="",findReplacement="";private int findSelection=-1;
     private final Handler main=new Handler(Looper.getMainLooper());
     private ExecutorService lexWorker;
+    private Future<?> predictionTask;
     private volatile Lexicon faLex,enLex;
     private VoiceEngine engine;
     private DictationAudio dictationAudio;
@@ -56,7 +57,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private final EmailMemory.Draft emailDraft=new EmailMemory.Draft();
     private int panel=LETTERS,emojiCategory=-1,generation;
     private volatile int typedRevision;
-    private long predictionRequest;
+    private volatile long predictionRequest;
     private String pendingWord="",pendingOriginal="",hintStatus="",manualTail="";
     private List<String> manualContext=Collections.emptyList();
     private List<String> pendingChoices=Collections.emptyList();
@@ -128,15 +129,16 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             Ui.weight(toolbar,btn("خروج",p.action,p.ink,()->{clearFind();renderToolbar();refreshPredictions();}),.8f,38,2);return;
         }
         quickRow=Ui.row(this);
-        HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);scroll.setFillViewport(false);
-        scroll.addView(quickRow,new HorizontalScrollView.LayoutParams(-2,-1));toolbar.addView(scroll,new LinearLayout.LayoutParams(0,-1,1f));renderQuick();
-        addCompactTool("▤","کلیپ‌بورد",panel==CLIPBOARD,()->showPanel(panel==CLIPBOARD?LETTERS:CLIPBOARD),false);
+        toolbar.addView(quickRow,new LinearLayout.LayoutParams(0,-1,1f));renderQuick();
+        addCompactTool("▤","چسباندن (نگه دارید: کلیپ‌بورد)",panel==CLIPBOARD,this::pasteNow,false);
         addCompactTool("⚙","تنظیمات (نگه دارید: دیکشنری شخصی)",false,this::settings,true);
     }
     private void addCompactTool(String label,String description,boolean selected,Runnable r,boolean dictionary){
         TextView t=btn(label,selected?p.pressed:p.action,p.ink,r);t.setTextSize(19);t.setContentDescription(description);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(Ui.dp(this,39),Ui.dp(this,37));lp.setMargins(Ui.dp(this,2),0,Ui.dp(this,2),0);toolbar.addView(t,lp);
+        t.setPadding(0,0,0,0);t.setSingleLine(true);
         if(dictionary)t.setOnLongClickListener(v->{openDictionary(null);return true;});
+        else t.setOnLongClickListener(v->{showPanel(panel==CLIPBOARD?LETTERS:CLIPBOARD);return true;});
     }
     private void renderQuick(){
         if(quickRow==null)return;quickRow.removeAllViews();
@@ -146,13 +148,21 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             if(!saved.isEmpty())items.addAll(Arrays.asList(saved.split("\\|")));
             items.addAll(Arrays.asList(QUICK));
         }
+        int widthPercent=Math.max(68,Math.min(100,KeyboardPrefs.value(this,"width",100)));
+        float dpWidth=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density*widthPercent/100f;
+        int limit=NumberLayout.quickEmojiCount(dpWidth,items.size());
         int n=0;for(String emoji:items){
-            if(emoji.isEmpty())continue;
-            TextView t=btn(emoji,p.chip,p.ink,()->insertEmoji(emoji));t.setTextSize(23);t.setContentDescription(emoji+"، نگه دارید: همه ایموجی‌ها");
+            if(emoji.isEmpty())continue;if(n>=limit)break;
+            TextView t=btn(emoji,p.chip,p.ink,()->insertEmoji(emoji));
+            t.setPadding(0,0,0,0);t.setSingleLine(true);t.setIncludeFontPadding(false);
+            t.setAutoSizeTextTypeUniformWithConfiguration(12,20,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            t.setContentDescription(emoji+"، نگه دارید: همه ایموجی‌ها");
             t.setOnLongClickListener(v->{showPanel(panel==EMOJI?LETTERS:EMOJI);return true;});
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(Ui.dp(this,36),Ui.dp(this,36));lp.setMargins(Ui.dp(this,1),0,Ui.dp(this,1),0);quickRow.addView(t,lp);if(++n>=18)break;
+            Ui.weight(quickRow,t,1,36,1);n++;
         }
-        TextView all=btn("⋯",p.action,p.ink,()->showPanel(panel==EMOJI?LETTERS:EMOJI));all.setTextSize(21);all.setContentDescription("همه ایموجی‌ها");quickRow.addView(all,new LinearLayout.LayoutParams(Ui.dp(this,36),Ui.dp(this,36)));
+        TextView all=btn("⋯",p.action,p.ink,()->showPanel(panel==EMOJI?LETTERS:EMOJI));
+        all.setPadding(0,0,0,0);all.setTextSize(18);all.setSingleLine(true);all.setContentDescription("همه ایموجی‌ها");
+        if(n==0){quickRow.addView(all,new LinearLayout.LayoutParams(Ui.dp(this,36),Ui.dp(this,36)));}else Ui.weight(quickRow,all,1,36,1);
     }
     private void openDictionary(String word){
         stopForEdit();
@@ -234,12 +244,12 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         row.add(symbols?action(english?"1234":"۱۲۳۴","#NUMPAD",1.12f,false):action("🌐","#LANG",0.93f,false));
         if(compact&&english&&symbols&&alternateSymbols)row.add(letter("<",false,null));
         else row.add(new GestureBoard.Key(english?",":"،",english?",":"،",0.80f,false,true,false,"؛","!","؟"));
-        row.add(action("","#SPACE",compact?3.25f:2.75f,false));
+        row.add(action("","#SPACE",NumberLayout.spaceWeight(english,compact),false));
         if(compact&&english&&symbols&&alternateSymbols)row.add(letter(">",false,null));
-        else row.add(new GestureBoard.Key(".", ".",0.87f,false,false,false,KeyAlternatives.period(english)));
+        else row.add(new GestureBoard.Key(".", ".",NumberLayout.periodWeight(english),false,false,false,KeyAlternatives.period(english)));
 
-        if(!english)row.add(action("‌|‌","#ZWNJ",0.77f,false));
-        row.add(action(enterLabel(),"#ENTER",1.18f,true));
+        if(!english)row.add(action("‌|‌","#ZWNJ",1.04f,false));
+        row.add(action(enterLabel(),"#ENTER",1.52f,true));
         add(row,height()+1);updateMic();
     }
     private String enterLabel(){
@@ -287,14 +297,15 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             board.addRow(row,h,large,false);
         }
         List<GestureBoard.Key> bottom=new ArrayList<>();
-        bottom.add(action(english?"ABC":"ا‌ب‌پ","#SYM",1.18f,true));
-        bottom.add(padAction("!?#","#SYMBOLS_ONLY",0.93f));
-        bottom.add(padDigit(0,fa));
+        float[] w=NumberLayout.bottomWeights();
+        bottom.add(action(english?"ABC":"ا‌ب‌پ","#SYM",w[0],true));
+        bottom.add(padAction("!?#","#SYMBOLS_ONLY",w[1]));
+        bottom.add(padAction("=","=",w[2]));
+        bottom.add(new GestureBoard.Key(NumberLayout.digit(0,fa),NumberLayout.digit(0,fa),w[3],false,false,false));
         String decimal=NumberLayout.decimal(fa);
-        bottom.add(new GestureBoard.Key(decimal,decimal,0.85f,false,false,false,KeyAlternatives.period(english)));
-        bottom.add(padAction("=","=",0.8f));
-        bottom.add(padAction("␣","#SPACE",0.8f));
-        bottom.add(action(enterLabel(),"#ENTER",1.10f,true));
+        bottom.add(new GestureBoard.Key(decimal,decimal,w[4],false,false,false,KeyAlternatives.period(english)));
+        bottom.add(padAction("␣","#SPACE",w[5]));
+        bottom.add(action(enterLabel(),"#ENTER",w[6],true));
         board.addRow(bottom,h,large,false);
     }
     private void numberPadTools(){
@@ -319,7 +330,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         String stored=KeyboardPrefs.of(this).getString("recent_emoji","");
         String[] emojis=emojiCategory<0?(stored.isEmpty()?QUICK:stored.split("\\|")):EMOJI_CATS[emojiCategory][1].split(" ");
         for(int i=0;i<emojis.length;i+=8){LinearLayout row=Ui.row(this);for(int j=0;j<8;j++){
-            int index=i+j;if(index<emojis.length){String e=emojis[index];TextView t=btn(e,p.key,p.ink,()->insertEmoji(e));t.setTextSize(25);Ui.weight(row,t,1,43,1);}else Ui.weight(row,new View(this),1,43,1);
+            int index=i+j;if(index<emojis.length){String e=emojis[index];TextView t=btn(e,p.key,p.ink,()->insertEmoji(e));t.setPadding(0,0,0,0);t.setSingleLine(true);t.setIncludeFontPadding(false);t.setAutoSizeTextTypeUniformWithConfiguration(13,23,1,android.util.TypedValue.COMPLEX_UNIT_SP);Ui.weight(row,t,1,43,1);}else Ui.weight(row,new View(this),1,43,1);
         }Ui.add(list,row,-2,2);}
         Ui.add(content,vertical,Math.min(height()*4,245),4);
         LinearLayout line=Ui.row(this);Ui.weight(line,btn("بازگشت به حروف",p.accent,p.accentText,()->showPanel(LETTERS)),3,42,2);Ui.weight(line,btn("⌫",p.action,p.ink,this::delete),1,42,2);Ui.add(content,line,-2,3);
@@ -439,6 +450,14 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
             ClipData d=cm.getPrimaryClip();if(d!=null&&d.getItemCount()>0){CharSequence t=d.getItemAt(0).getText();return t==null?null:t.toString();}
         }catch(Exception ignored){}
         return null;
+    }
+    private void pasteNow(){
+        if(password)return;stopForEdit();InputConnection ic=getCurrentInputConnection();if(ic==null)return;
+        resetEmail();edited();
+        if(!ic.performContextMenuAction(android.R.id.paste)){
+            String clip=readClip();if(clip!=null&&!clip.isEmpty())ic.commitText(clip,1);
+        }
+        scheduleRefresh();
     }
     private void contextAction(int id){if(password)return;stopForEdit();InputConnection ic=getCurrentInputConnection();if(ic!=null)ic.performContextMenuAction(id);clearPending();scheduleRefresh();}
     @Override public void tap(GestureBoard.Key k){
@@ -637,7 +656,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(!word.isEmpty()&&learnAllowed())learnPhrase(context,word);
     }
     private void clearPending(){pendingWord="";pendingOriginal="";pendingChoices=Collections.emptyList();pendingContext=Collections.emptyList();pendingEvents=Collections.emptyList();}
-    private void edited(){forgetManualTail();typedRevision++;hintStatus="";clearPending();lastSpace=0;altOpen=false;if(board!=null&&board.hasOptions())board.dismissOptions();}
+    private void edited(){forgetManualTail();if(predictionTask!=null)predictionTask.cancel(false);typedRevision++;hintStatus="";clearPending();lastSpace=0;altOpen=false;if(board!=null&&board.hasOptions())board.dismissOptions();}
     private void insertText(String text){
         stopForEdit();
         InputConnection ic=getCurrentInputConnection();if(ic==null)return;
@@ -806,9 +825,13 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(shift!=newShift){shift=newShift;updateShift();}
     }
     private void updateShift(){if(board!=null&&panel==LETTERS&&english)board.setEnglishShift(shift||capsLock,capsLock);}
-    private void scheduleRefresh(){main.removeCallbacks(refresh);main.postDelayed(refresh,115);}
+    private static boolean hasSelection(InputConnection ic){CharSequence selected=ic.getSelectedText(0);return selected!=null&&selected.length()>0;}
+    private static String predictionToken(String left){java.util.regex.Matcher m=WORD_END.matcher(left);return m.find()?m.group():"";}
+    private void scheduleRefresh(){main.removeCallbacks(refresh);main.postDelayed(refresh,NumberLayout.SUGGESTION_DELAY_MS);}
     private void refreshPredictions(){
         if(suggestions==null||altOpen)return;
+        if(predictionTask!=null)predictionTask.cancel(false);
+        predictionRequest++;
         if(findMode){if(findAllowed()){renderFind();return;}clearFind();renderToolbar();}
         if(recording||finishing){
             displayHint(voiceStatusText.isEmpty()?"میکروفون روشن است":voiceStatusText);
@@ -819,10 +842,15 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         }
         if(password){displayHint("ورودی خصوصی");return;}
         if(!hintStatus.isEmpty()){displayHint(hintStatus);return;}
-        if(!privateLearning&&!numeric&&!directEntry&&(panel==LETTERS||panel==SYMBOLS||panel==KEYPAD)&&pref("suggest",true)){
-            InputConnection input=getCurrentInputConnection();
-            CharSequence left=input==null?null:input.getTextBeforeCursor(64,0);
-            String id=TypingTools.identifierTail(left==null?"":left.toString()),formatted=TypingTools.formatIdentifier(id);
+        final boolean suggestionsEnabled=pref("suggest",true);
+        final InputConnection input=getCurrentInputConnection();
+        final boolean reads=suggestionsEnabled&&((panel==LETTERS&&!numeric&&!directEntry)||(panel==SYMBOLS&&emailAllowed())||(!privateLearning&&!numeric&&!directEntry&&(panel==SYMBOLS||panel==KEYPAD))||(panel==LETTERS&&emailAllowed()));
+        final CharSequence snapshot=reads&&input!=null?input.getTextBeforeCursor(privateLearning?64:256,0):null;
+        final String left=snapshot==null?"":snapshot.toString();
+        final String shortLeft=left.substring(Math.max(0,left.length()-64));
+        final boolean selected=reads&&input!=null&&((lastSelStart>=0&&lastSelEnd>=0)?lastSelStart!=lastSelEnd:hasSelection(input));
+        if(!privateLearning&&!numeric&&!directEntry&&(panel==LETTERS||panel==SYMBOLS||panel==KEYPAD)&&suggestionsEnabled){
+            String id=TypingTools.identifierTail(shortLeft),formatted=TypingTools.formatIdentifier(id);
             if(!formatted.isEmpty()&&!formatted.equals(id)){
                 predictionRequest++;suggestions.removeAllViews();final int revision=typedRevision,field=generation;
                 TextView format=btn(formatted,p.chip,p.ink,()->{
@@ -833,7 +861,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         }
         if(panel==KEYPAD){numberPadTools();return;}
         if((panel==LETTERS||panel==SYMBOLS)&&emailAllowed()&&pref("suggest",true)){
-            String typed=emailTail(getCurrentInputConnection());
+            String typed=selected?"":EmailMemory.tail(left);
             if(emailArmed&&!typed.isEmpty()){InputConnection current=getCurrentInputConnection();CharSequence after=current==null?null:current.getTextAfterCursor(1,0);if(after!=null&&(after.length()==0||EmailMemory.tail(after).isEmpty()))emailDraft.observe(typed);}
             List<String> emails=personal.emailSuggestions(typed);
             if(!emails.isEmpty()){
@@ -847,19 +875,21 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         }
         if(panel!=LETTERS||numeric||directEntry||!pref("suggest",true)){displayHint(english?"English • Offline":"فارسی • آفلاین");return;}
         if(!pendingWord.isEmpty()){
-            InputConnection ic=getCurrentInputConnection();CharSequence b=ic==null?null:ic.getTextBeforeCursor(pendingWord.length(),0);
-            if(b!=null&&pendingWord.contentEquals(b)){showCandidates(pendingChoices,true);return;}clearPending();
+            if(!selected&&left.endsWith(pendingWord)){showCandidates(pendingChoices,true);return;}clearPending();
         }
         if(lexWorker==null||lexWorker.isShutdown())return;
-        final InputConnection ic=getCurrentInputConnection();if(ic==null)return;
-        final String token=prefix();final List<String> context=contextBefore(token);
+        final InputConnection ic=input;if(ic==null)return;
+        final String token=selected||emailArmed||EmailMemory.tail(shortLeft).contains("@")?"":predictionToken(shortLeft);
+        String contextText=left.substring(Math.max(0,left.length()-200));
+        if(!token.isEmpty()&&contextText.endsWith(token))contextText=contextText.substring(0,contextText.length()-token.length());
+        final List<String> context=privateLearning?Collections.emptyList():LearningModel.tailWords(contextText);
         final boolean tokenEnglish=token.isEmpty()?english:LearningModel.languageMatches(token,true);
         final Lexicon l=token.isEmpty()?lex():(tokenEnglish?enLex:faLex);
         if(!manualTail.isEmpty()&&learnAllowed()){manualTail=LearningModel.validWord(token)?token:"";manualContext=context;}
         final boolean usePersonal=personalAllowed(),learning=learnAllowed(),language=tokenEnglish;
         final int revision=typedRevision,field=generation,selStart=lastSelStart,selEnd=lastSelEnd;final long request=++predictionRequest;
-        lexWorker.execute(()->{
-            if(revision!=typedRevision||Thread.currentThread().isInterrupted())return;
+        predictionTask=lexWorker.submit(()->{
+            if(revision!=typedRevision||request!=predictionRequest||Thread.currentThread().isInterrupted())return;
             LinkedHashSet<String> candidates=new LinkedHashSet<>();
             if(token.isEmpty()){
                 if(learning)candidates.addAll(personal.predict(context,"",language,3));

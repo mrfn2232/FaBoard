@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.2
+- Fit whole emoji glyphs and never clip the last toolbar key; show more via the always-visible menu.
+- Enlarge Enter and its adjacent key, reduce Space; center keypad zero below eight.
+- Tap clipboard to paste immediately, hold for the existing tools.
+- Coalesce stale prediction jobs and reuse one editor text snapshot; shorten suggestion debounce.
+
 ## 2.1.1
 - Preserve live streaming dictation when automatic language detection is enabled; re-decode only if the detected language differs, and keep the live phrase when replay is empty.
 - Preserve the manually typed email draft through editor submission, clearing and input transitions; support dedicated email fields with normal dictionary suggestions disabled. Keep password and no-personalized-learning exclusions.
