@@ -474,7 +474,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         }
         if("#MIC".equals(k.value)){toggleRecording();return;}
         if(recording&&"#LANG".equals(k.value)&&job!=null){
-            job.language=VoiceModelPolicy.next(job.language,VoiceModels.ready(this));voiceStatusText=VoiceModelPolicy.label(job.language)+" · در حال ضبط";refreshPredictions();return;
+            job.language=VoiceModelPolicy.next(job.language,VoiceModels.legacyReady(this),VoiceModels.ready(this));voiceStatusText=VoiceModelPolicy.label(job.language)+" · در حال ضبط";refreshPredictions();return;
         }
         stopForEdit();
         switch(k.value){
@@ -842,7 +842,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(recording||finishing){
             displayHint(voiceStatusText.isEmpty()?"میکروفون روشن است":voiceStatusText);
             if(recording&&job!=null){
-                TextView switcher=btn(VoiceModelPolicy.label(job.language),p.action,p.ink,()->{if(job!=null&&recording){job.language=VoiceModelPolicy.next(job.language,VoiceModels.ready(this));refreshPredictions();}});
+                TextView switcher=btn(VoiceModelPolicy.label(job.language),p.action,p.ink,()->{if(job!=null&&recording){job.language=VoiceModelPolicy.next(job.language,VoiceModels.legacyReady(this),VoiceModels.ready(this));refreshPredictions();}});
                 suggestions.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(0,-1,3));Ui.weight(suggestions,switcher,1,36,2);
             }return;
         }
@@ -1072,10 +1072,16 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(ic==null)return;
         InlineDictation.Snapshot anchor=voiceSnapshot(ic,InlineDictation.GUARD,InlineDictation.GUARD);
         if(anchor==null){hintStatus="فیلد فعلی درج مستقیم صدا را پشتیبانی نمی‌کند";refreshPredictions();return;}
+        String voiceLanguage=VoiceModelPolicy.initial(english,pref("voice_spanish",false),VoiceModels.ready(this));
+        if(!VoiceModelPolicy.available(voiceLanguage,VoiceModels.legacyReady(this),VoiceModels.ready(this))){
+            hintStatus="ابتدا مدل انگلیسی را دانلود کنید";refreshPredictions();
+            startActivity(new Intent(this,VoiceModelsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return;
+        }
+        final VoiceWords replacements=pref("voice_word_latin",true)?PersonalStore.get(this).voiceWords():null;
         flushManualTail();edited();voiceContext=contextBefore("");voiceDraft=new InlineDictation(anchor);
         final int ticket=++generation;recording=true;finishing=false;voiceStatusText="آماده‌سازی مدل آفلاین…";updateMic();refreshPredictions();
         if(dictationAudio!=null)dictationAudio.begin(pref("pause_media",true));
-        job=engine.start(VoiceModelPolicy.initial(english,pref("voice_spanish",false),VoiceModels.ready(this)),pref("voice_auto_language",false),pref("voice_mixed",true),pref("voice_punctuation",true),pref("voice_paragraph",false),KeyboardPrefs.value(this,"voice_silence_seconds",0),new VoiceEngine.Listener(){
+        job=engine.start(voiceLanguage,pref("voice_auto_language",false),pref("voice_mixed",true)||!VoiceModels.legacyReady(this),pref("voice_punctuation",true),KeyboardPrefs.value(this,"voice_silence_seconds",0),new VoiceEngine.Listener(){
             private boolean valid(){return ticket==generation&&!password&&(recording||finishing)&&isInputViewShown();}
             public void state(String message){
                 if(valid()){voiceStatusText=message;refreshPredictions();}
@@ -1087,12 +1093,12 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
                 }
             }
             public void preview(String text,int seconds,int level){
-                if(!valid()||!applyLiveText(text))return;
+                if(!valid()||!applyLiveText(replacements==null?text:replacements.apply(text)))return;
                 if(!finishing){String state=String.format(Locale.ROOT,"●  %02d:%02d  •  در حال شنیدن",seconds/60,seconds%60);
                     if(!state.equals(voiceStatusText)){voiceStatusText=state;refreshPredictions();}}
             }
             public void result(String text){
-                if(!valid()||!applyLiveText(text))return;
+                if(!valid()||!applyLiveText(replacements==null?text:replacements.apply(text)))return;
                 boolean any=voiceDraft!=null&&!voiceDraft.spoken().isEmpty();
                 resetVoice(true);hintStatus=any?"":"گفتاری تشخیص داده نشد";refreshPredictions();
             }

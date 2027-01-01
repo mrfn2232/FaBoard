@@ -12,6 +12,14 @@ final class VoiceModelPolicy {
         if("en".equals(language)&&spanishReady)return "es";
         return "fa";
     }
+    static String next(String language,boolean englishReady,boolean spanishReady){
+        if("fa".equals(language)&&englishReady)return "en";
+        if(!"es".equals(language)&&spanishReady)return "es";
+        return "fa";
+    }
+    static boolean available(String language,boolean englishReady,boolean spanishReady){
+        return "fa".equals(language)||("en".equals(language)&&englishReady)||("es".equals(language)&&spanishReady);
+    }
     static String model(String language,boolean mixed){
         return "es".equals(language)?SPANISH:"fa".equals(language)&&mixed?MIXED:LEGACY;
     }

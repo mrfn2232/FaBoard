@@ -22,6 +22,8 @@ final class VoiceModelPolicyTest {
             failed=false;try{ModelArchive.verify(new ByteArrayInputStream(bytes),tmp,bytes.length-1,hash,()->false,p->{});}catch(IOException e){failed=true;}check(failed,"reject oversized response");
             failed=false;try{ModelArchive.verify(new ByteArrayInputStream(bytes),tmp,bytes.length,hash,()->true,p->{});}catch(IOException e){failed=true;}check(failed,"cancellation");
         }finally{tmp.delete();}
+        check(!VoiceModelPolicy.available("en",false,false)&&VoiceModelPolicy.next("fa",false,false).equals("fa"),"skip absent models");
+        check(VoiceModelPolicy.next("fa",false,true).equals("es"),"Spanish alone");
         System.out.println("PASS voice model selection and archive verification");
     }
 }
