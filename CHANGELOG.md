@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.3
+- Respect IME insets on Android 15+ and reveal the focused dictionary edit box.
+- Enable explicit glide in ordinary NO_SUGGESTIONS text fields, recognize fast DOWN/UP swipes and preserve the first gesture during dictionary warmup.
+- Automatically publish a verified signed release when a new version is merged into main.
+
 ## 2.1.2
 - Fit whole emoji glyphs and never clip the last toolbar key; show more via the always-visible menu.
 - Enlarge Enter and its adjacent key, reduce Space; center keypad zero below eight.

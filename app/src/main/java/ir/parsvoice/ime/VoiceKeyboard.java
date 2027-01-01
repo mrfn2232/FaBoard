@@ -53,7 +53,7 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     private String voiceStatusText="";
     private KeyboardPrefs.Palette p;
     private boolean english,recording,finishing,password,numeric,directEntry,privateLearning,shift,capsLock,alternateSymbols,altOpen;
-    private boolean popupBackConsumed,emailEditor,emailArmed;
+    private boolean popupBackConsumed,emailEditor,emailArmed,glideTextField;
     private final EmailMemory.Draft emailDraft=new EmailMemory.Draft();
     private int panel=LETTERS,emojiCategory=-1,generation;
     private volatile int typedRevision;
@@ -536,21 +536,26 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         if(pref("haptic",true))v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         if(pref("sound",false)){AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);if(audio!=null)audio.playSoundEffect(AudioManager.FX_KEY_CLICK);}
     }
-    @Override public boolean glideEnabled(){return !findMode&&panel==LETTERS&&!password&&!numeric&&!directEntry&&pref("glide",true);}
+    @Override public boolean glideEnabled(){return !findMode&&panel==LETTERS&&!password&&!numeric&&glideTextField&&!emailArmed&&pref("glide",true);}
     @Override public void cursor(int delta){
         stopForEdit();finishEmail(getCurrentInputConnection());flushManualTail();edited();for(int i=0;i<Math.abs(delta);i++)sendDownUpKeyEvents(delta>0?KeyEvent.KEYCODE_DPAD_RIGHT:KeyEvent.KEYCODE_DPAD_LEFT);scheduleRefresh();
     }
     @Override public void glide(List<Lexicon.Pt> points,Map<Character,Lexicon.Pt> keyCenters,String literal){
         stopForEdit();
         if(!glideEnabled())return;
-        Lexicon l=lex();if(l==null){hintStatus="در حال آماده‌سازی واژه‌نامه…";refreshPredictions();return;}
+        Lexicon l=lex();if(l==null){
+            // The first gesture after launching the IME must not disappear during dictionary load.
+            commitGlide(Collections.singletonList(literal));return;
+        }
         // Decoding on a separate worker prevents gesture ranking from blocking display. Discard stale results.
+        final InputConnection gestureInput=getCurrentInputConnection();if(gestureInput==null)return;
+        if(predictionTask!=null)predictionTask.cancel(false);
         final int ticket=++typedRevision,field=generation;final int selStart=lastSelStart,selEnd=lastSelEnd;final boolean upper=shift||capsLock,locked=capsLock,gestureEnglish=english;
         hintStatus="در حال تشخیص مسیر…";refreshPredictions();
         lexWorker.execute(()->{
             final List<String> ranked=l.glide(points,keyCenters,literal,3);
             main.post(()->{
-                if(ticket!=typedRevision||field!=generation||gestureEnglish!=english||!glideEnabled()||!isInputViewShown())return;
+                if(ticket!=typedRevision||field!=generation||gestureInput!=getCurrentInputConnection()||gestureEnglish!=english||!glideEnabled()||!isInputViewShown())return;
                 if(selStart>=0&&selEnd>=0&&(lastSelStart!=selStart||lastSelEnd!=selEnd)){hintStatus="";refreshPredictions();return;}
                 List<String> options=new ArrayList<>(ranked.isEmpty()?Collections.singletonList(literal):ranked);
                 if(gestureEnglish&&upper)for(int i=0;i<options.size();i++)options.set(i,locked?options.get(i).toUpperCase(Locale.ROOT):options.get(i).substring(0,1).toUpperCase(Locale.ROOT)+options.get(i).substring(1));
@@ -959,6 +964,9 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
         int kind=info==null?0:info.inputType&InputType.TYPE_MASK_CLASS;numeric=kind==InputType.TYPE_CLASS_NUMBER||kind==InputType.TYPE_CLASS_PHONE||kind==InputType.TYPE_CLASS_DATETIME;
         int variation=info==null?0:info.inputType&InputType.TYPE_MASK_VARIATION;
         directEntry=kind==InputType.TYPE_CLASS_TEXT && ((info.inputType&InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)!=0||variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_URI);
+        // NO_SUGGESTIONS disables automatic suggestions, not an explicit user gesture.
+        // Never glide into password, email, URI or non-text editors.
+        glideTextField=kind==InputType.TYPE_CLASS_TEXT&&variation!=InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS&&variation!=InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS&&variation!=InputType.TYPE_TEXT_VARIATION_URI;
         emailEditor=kind==InputType.TYPE_CLASS_TEXT&&(variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);
         if(!emailAllowed())resetEmail();
         panel=numeric?KEYPAD:LETTERS;shift=false;capsLock=false;alternateSymbols=false;lastSpace=0;lastSelStart=lastSelEnd=-1;if(password||privateLearning||!pref("clipboard_history",false)){clipHistory.clear();capturedClip=false;}

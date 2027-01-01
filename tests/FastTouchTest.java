@@ -13,6 +13,9 @@ public final class FastTouchTest {
         float u=40;for(int dx=-20;dx<=20;dx++)for(int dy=-20;dy<=20;dy++)check(!FastTouch.spaceDrag(dx,dy,u),"normal jitter");
         check(!FastTouch.spaceDrag(8,40,u),"vertical drift");check(!FastTouch.spaceDrag(31,35,u),"diagonal drift");
         check(FastTouch.spaceDrag(35,0,u),"right cursor movement");check(FastTouch.spaceDrag(-39,5,u),"left cursor movement");
+        check(FastTouch.glideRelease(25,0,u,true),"fast two-key swipe");
+        check(!FastTouch.glideRelease(25,0,u,false),"same key is still a tap");
+        check(!FastTouch.glideRelease(5,5,u,true),"small adjacent-key jitter");
         System.out.println("FastTouchTest PASS: 2000 rollover taps; space jitter and intentional horizontal drag");
     }
 }

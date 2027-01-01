@@ -1,5 +1,9 @@
 name: Publish verified and signed FaBoard release
 on:
+  push:
+    branches: [main]
+    paths:
+      - app/src/main/AndroidManifest.xml
   workflow_dispatch:
     inputs:
       confirm:
@@ -13,16 +17,45 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' && inputs.confirm == 'PUBLISH'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirm == 'PUBLISH')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Check release version before building
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/src/main/AndroidManifest.xml | head -n1)"
+          code="$(sed -n 's/.*android:versionCode="\([0-9]*\)".*/\1/p' app/src/main/AndroidManifest.xml | head -n1)"
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ && "$code" =~ ^[0-9]+$ ]]
+          if existing="$(gh release view "v$ver" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [[ "$existing" == true ]]; then echo "An unfinished draft exists; inspect it before retrying." >&2; exit 1; fi
+            echo "Version already released; no changes made."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          previous_code="$(gh api "repos/$GITHUB_REPOSITORY/contents/app/src/main/AndroidManifest.xml?ref=$latest" --jq .content | base64 --decode | sed -n 's/.*android:versionCode="\([0-9]*\)".*/\1/p' | head -n1)"
+          python3 - "$ver" "$latest" "$code" "$previous_code" <<'PYTHON'
+          import sys
+          def version(s):
+              parts=tuple(int(x) for x in s.lstrip("v").split("."))
+              return parts+(0,)*(3-len(parts))
+          assert version(sys.argv[1])>version(sys.argv[2]), "Release version is not newer"
+          assert int(sys.argv[3])>int(sys.argv[4]), "Android versionCode is not newer"
+          PYTHON
+          echo "publish=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
+        if: steps.version.outputs.publish == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - name: Prepare tools and pinned model assets
+        if: steps.version.outputs.publish == 'true'
         shell: bash
         run: |
           set -eu
@@ -48,6 +81,7 @@ jobs:
           python3 tools/fetch_models.py
           bash tools/test_host.sh
       - name: Sign and verify original identity
+        if: steps.version.outputs.publish == 'true'
         shell: bash
         env:
           FABOARD_KEYSTORE_B64: ${{ secrets.FABOARD_KEYSTORE_B64 }}
@@ -90,6 +124,7 @@ jobs:
           echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
           echo "RELEASE_CODE=$code" >> "$GITHUB_ENV"
       - name: Publish stable release after verification
+        if: steps.version.outputs.publish == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -98,5 +133,14 @@ jobs:
           ver="$RELEASE_VERSION"
           [[ "$ver" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
           if gh release view "v$ver" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists; refusing to overwrite."; exit 1; fi
-          gh release create "v$ver" "deliverables/FaBoard-v$ver-arm64.apk" "deliverables/FaBoard-v$ver-Source.zip" "deliverables/FaBoard-v$ver-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FaBoard $ver" --notes-file RELEASE_NOTES.md --latest
+          gh release create "v$ver" "deliverables/FaBoard-v$ver-arm64.apk" "deliverables/FaBoard-v$ver-Source.zip" "deliverables/FaBoard-v$ver-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FaBoard $ver" --notes-file RELEASE_NOTES.md --draft
+          gh release view "v$ver" --repo "$GITHUB_REPOSITORY" --json assets > "$RUNNER_TEMP/release-assets.json"
+          python3 - "$ver" "$RUNNER_TEMP/release-assets.json" <<'PYTHON'
+          import hashlib, json, pathlib, sys
+          expected={p.name:(p.stat().st_size,"sha256:"+hashlib.sha256(p.read_bytes()).hexdigest()) for p in pathlib.Path("deliverables").iterdir() if p.is_file()}
+          assets=json.load(open(sys.argv[2]))["assets"]
+          actual={x["name"]:(x["size"],x.get("digest")) for x in assets}
+          assert len(expected)==3 and actual==expected and all(x["state"]=="uploaded" for x in assets), "Uploaded release assets do not match deliverables"
+          PYTHON
+          gh release edit "v$ver" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           gh release view "v$ver" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease,assets
