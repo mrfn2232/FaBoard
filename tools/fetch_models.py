@@ -9,9 +9,7 @@ from time import sleep
 ROOT = Path(__file__).resolve().parents[1] / "app/src/main/assets"
 BASE = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models/"
 MODELS = {
-    "tinypar.tpar.gz": "e8b35212b43fd673de7fd86ced813fe44a2b126132a52b1c394d227e04917f4c",
     "tinylid.bin.gz": "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876",
-    "en-fa.tzf.gz": "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411",
     "silero_vad.onnx.gz": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
 }
 def download_verified(urls, target, valid):
@@ -32,6 +30,9 @@ def download_verified(urls, target, valid):
     raise RuntimeError(f"Unable to fetch {target.name}") from last
 
 ROOT.mkdir(parents=True, exist_ok=True)
+# Avoid carrying assets left by older builds.
+for obsolete in ("tinypar.tpar.gz", "en-fa.tzf.gz"):
+    (ROOT / obsolete).unlink(missing_ok=True)
 for name, checksum in MODELS.items():
     target = ROOT / name
     if target.exists() and sha256(target.read_bytes()).hexdigest() == checksum:
@@ -88,4 +89,5 @@ pinned_blob("fa.tzf.gz", ROOT / "fa-v2.tzf.gz", 35815700, "548616f1c77cf1bc24e23
 # Verify the optional Spanish download without bundling it in the APK or source.
 from tempfile import TemporaryDirectory
 with TemporaryDirectory() as directory:
+    pinned_blob("en-fa.tzf.gz", Path(directory) / "en-check.tzf.gz", 30111631, "7e05ada18689b74815f301c02157c898bbd855a5")
     pinned_blob("en-es-it-pt.tzf.gz", Path(directory) / "es-check.tzf.gz", 32201841, "fa7fd4dd5521159511303a93b307cef17dfbd7b7")

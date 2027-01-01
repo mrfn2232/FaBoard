@@ -12,7 +12,7 @@ public final class SettingsActivity extends Activity {
     private KeyboardPrefs.Palette p;
     private LinearLayout page;
     private static final int EXPORT=81,IMPORT=82;
-    private static final String[] BOOLS={"learn","email_suggest","english","emoji_row","number_row","compact_layout","word_delete","clipboard_history","voice_auto_language","voice_mixed","voice_spanish","voice_punctuation","voice_paragraph","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"};
+    private static final String[] BOOLS={"learn","email_suggest","english","emoji_row","number_row","compact_layout","word_delete","clipboard_history","voice_auto_language","voice_mixed","voice_spanish","voice_punctuation","voice_word_latin","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"};
     private static final String[] STRINGS={"theme","color","side"};
     private static final String[] INTS={"key_height","key_font","width","voice_silence_seconds"};
     private void backupPicker(boolean restore){
@@ -129,7 +129,6 @@ public final class SettingsActivity extends Activity {
         Ui.add(page,Ui.button(this,"زبان‌های تایپ صوتی · فارسی ترکیبی و اسپانیایی",p.accent,p.accentText,()->startActivity(new android.content.Intent(this,VoiceModelsActivity.class))),52,10);
         toggle("تشخیص خودکار فارسی/انگلیسی با مدل قدیمی (فارسی ترکیبی خاموش)","voice_auto_language",false);
         toggle("نشانه‌گذاری خودکار هنگام پایان جمله در دیکته","voice_punctuation",true);
-        toggle("پاراگراف‌بندی متن طولانی در دیکتهٔ تک‌زبانه (آفلاین، آزمایشی)","voice_paragraph",false);
         int[] times={0,5,8,15,30};String[] silenceLabels={"دستی (غیرفعال)","۵ ثانیه","۸ ثانیه","۱۵ ثانیه","۳۰ ثانیه"};
         TextView silence=Ui.button(this,"توقف پس از سکوت: "+silenceLabel(times,silenceLabels),p.action,p.ink,()->{});
         silence.setOnClickListener(v->{

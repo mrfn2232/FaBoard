@@ -3,7 +3,6 @@ package ir.parsvoice.ime;
 final class NativeAsr {
     static { System.loadLibrary("parsvoice"); }
     static native long load(String model, String vad, int threads);
-    static native boolean setParagraphModel(long handle,String path);
     static native void freeModel(long model);
     static native long start(long model, String language);
     static native String push(long session, short[] pcm, int count);

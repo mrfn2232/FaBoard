@@ -30,16 +30,15 @@ final class VoiceEngine {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private long model,lid;
-    private boolean paragraphLoaded;
     private String loadedKind="";
     private Job current;
     private volatile boolean closed;
-    VoiceEngine(Context context) { this.context=context.getApplicationContext(); }
-    Job start(String lang,boolean autoLanguage,boolean mixed,boolean punctuation,boolean paragraph,int silenceSeconds, Listener listener) {
+    VoiceEngine(Context context) { this.context=context.getApplicationContext(); new File(this.context.getNoBackupFilesDir(),"tinyasr-v1/tinypar-v5.tpar").delete(); }
+    Job start(String lang,boolean autoLanguage,boolean mixed,boolean punctuation,int silenceSeconds, Listener listener) {
         if(closed) throw new IllegalStateException("Engine closed");
         if(current!=null) current.cancel();
         Job job=new Job(); job.language=lang;current=job;
-        worker.execute(()->record(job,lang,autoLanguage,mixed,punctuation,paragraph,silenceSeconds,listener));
+        worker.execute(()->record(job,lang,autoLanguage,mixed,punctuation,silenceSeconds,listener));
         return job;
     }
     void close() {
@@ -67,31 +66,22 @@ final class VoiceEngine {
         return file;
     }
     private boolean ensureModel(String language,boolean mixed) throws IOException {
-        String kind=VoiceModelPolicy.model(language,mixed);
+        String kind=VoiceModelPolicy.model(language,mixed||!VoiceModels.legacyReady(context));
         if(model!=0&&loadedKind.equals(kind))return true;
         if(model!=0){NativeAsr.freeModel(model);model=0;}
-        paragraphLoaded=false;loadedKind="";
+        loadedKind="";
         File vad=unpack("silero_vad.onnx.gz","silero_vad.onnx");
         try{
             File asr=kind.equals(VoiceModelPolicy.MIXED)?unpack("fa-v2.tzf.gz","fa-v2-c2e03f26.tzf"):
-                kind.equals(VoiceModelPolicy.SPANISH)?VoiceModels.spanish(context):unpack("en-fa.tzf.gz","en-fa.tzf");
+                kind.equals(VoiceModelPolicy.SPANISH)?VoiceModels.spanish(context):VoiceModels.legacy(context);
             if(!asr.isFile())throw new IOException("مدل زبان را از تنظیمات دانلود کنید");
             model=NativeAsr.load(asr.getAbsolutePath(),vad.getAbsolutePath(),2);
             if(model==0)throw new IOException("مدل آماده نشد");
             loadedKind=kind;return true;
         }catch(IOException|RuntimeException optionalFailure){
-            if(!kind.equals(VoiceModelPolicy.MIXED))throw optionalFailure;
+            if(!kind.equals(VoiceModelPolicy.MIXED)||!VoiceModels.legacyReady(context))throw optionalFailure;
             ensureModel(language,false);return false;
         }
-    }
-    private boolean configureParagraph(boolean enabled){
-        if(enabled==paragraphLoaded)return true;
-        try{
-            File file=enabled?unpack("tinypar.tpar.gz","tinypar-v5.tpar"):null;
-            boolean ok=NativeAsr.setParagraphModel(model,file==null?null:file.getAbsolutePath());
-            if(ok)paragraphLoaded=enabled;
-            return ok;
-        }catch(Exception|LinkageError e){return false;}
     }
     private boolean ensureLid(){
         if(lid!=0)return true;
@@ -111,7 +101,7 @@ final class VoiceEngine {
         }catch(org.json.JSONException e){throw new IllegalStateException(e);}
         finally{if(s!=0)NativeAsr.freeSession(s);java.util.Arrays.fill(data,(short)0);}
     }
-    private void record(Job job,String lang,boolean autoLanguage,boolean mixed,boolean punctuation,boolean paragraph,int silenceSeconds,Listener listener) {
+    private void record(Job job,String lang,boolean autoLanguage,boolean mixed,boolean punctuation,int silenceSeconds,Listener listener) {
         AudioRecord audio=null;
         long session=0;
         try {
@@ -119,11 +109,8 @@ final class VoiceEngine {
             post(job,()->listener.state("آماده‌سازی مدل آفلاین…"));
             if(!ensureModel(lang,mixed))post(job,()->listener.state("مدل ترکیبی در دسترس نیست؛ مدل قبلی فعال است"));
             if(job.stop) {post(job,()->listener.result(""));return;}
-            boolean detectionReady=VoiceModelPolicy.detect(autoLanguage,mixed,"fa")&&ensureLid();
+            boolean detectionReady=VoiceModels.legacyReady(context)&&VoiceModelPolicy.detect(autoLanguage,mixed,"fa")&&ensureLid();
             boolean detect=detectionReady&&!"es".equals(lang);
-            // Full-text paragraphing is useful for a continuous single-language session;
-            // avoid re-running it on every short language-identification phrase.
-            if(!configureParagraph(paragraph&&!detect))post(job,()->listener.state("پاراگراف‌بندی در دسترس نیست؛ دیکته ادامه دارد"));
             SilenceStop silence=new SilenceStop(silenceSeconds);
             // Always run streaming ASR, even with automatic language detection.
             session=NativeAsr.start(model,lang);
@@ -158,7 +145,6 @@ final class VoiceEngine {
                     if(!ensureModel(requested,mixed))post(job,()->listener.state("مدل ترکیبی در دسترس نیست؛ مدل قبلی فعال است"));
                     detect=detectionReady&&!"es".equals(requested);
                     segments=detect?new SpeechSegments():null;
-                    configureParagraph(paragraph&&!detect);
                     session=NativeAsr.start(model,requested);
                     activeLanguage=requested;lastRequested=requested;transcript=new Transcript(activeLanguage,punctuation);
                 }

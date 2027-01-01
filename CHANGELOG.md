@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.6
+- Keep Persian v2 bundled; make legacy English/Persian and Spanish downloadable and removable, retaining existing extracted model files.
+- Remove optional paragraph formatting and cached paragraph model.
+- Local editable exact-word English spelling substitutions for mixed Persian dictation; includes a small default list and encrypted backup support.
+
 ## 2.1.5
 - Bundle the pinned upstream TinyASR Persian v2 model for embedded English words; retain the previous bilingual model as an option.
 - Download and manage the Spanish voice model separately, validate the exact upstream Git blob, and switch FA/EN/ES independently of keyboard layout.
