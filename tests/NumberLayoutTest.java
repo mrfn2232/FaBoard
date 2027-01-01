@@ -15,6 +15,16 @@ public final class NumberLayoutTest {
         for(int n=0;n<10;n++){eq(NumberLayout.digit(n,false),String.valueOf(n));eq(NumberLayout.digit(n,true),""+"۰۱۲۳۴۵۶۷۸۹".charAt(n));}
         eq(NumberLayout.decimal(false),".");eq(NumberLayout.decimal(true),"٫");
         eq(NumberLayout.persian(true,true),false);eq(NumberLayout.persian(true,false),true);
+        float[] w=NumberLayout.bottomWeights();
+        eq(w.length,7);
+        if(Math.abs(w[0]+w[1]+w[2]-w[4]-w[5]-w[6])>.0001f)throw new AssertionError("zero must align below eight");
+        if(!(NumberLayout.spaceWeight(false,false)<2.75f&&NumberLayout.periodWeight(true)>.87f))throw new AssertionError("bottom row proportions");
+        for(int width:new int[]{240,280,320,360,393,480,720}){
+            int count=NumberLayout.quickEmojiCount(width,18);
+            if(count>8||count<0||(count+1)*29>width-96)throw new AssertionError("toolbar overflow at "+width);
+        }
+        eq(NumberLayout.quickEmojiCount(393,18),8);
+        eq(NumberLayout.quickEmojiCount(393,0),0);
         System.out.println("PASS persisted number mode, reverse switch, numeric-editor independence, digit scripts and decimal.");
     }
 }
