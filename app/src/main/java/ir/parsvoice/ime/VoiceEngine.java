@@ -31,14 +31,15 @@ final class VoiceEngine {
     private final Handler main=new Handler(Looper.getMainLooper());
     private long model,lid;
     private boolean paragraphLoaded;
+    private String loadedKind="";
     private Job current;
     private volatile boolean closed;
     VoiceEngine(Context context) { this.context=context.getApplicationContext(); }
-    Job start(String lang,boolean autoLanguage,boolean punctuation,boolean paragraph,int silenceSeconds, Listener listener) {
+    Job start(String lang,boolean autoLanguage,boolean mixed,boolean punctuation,boolean paragraph,int silenceSeconds, Listener listener) {
         if(closed) throw new IllegalStateException("Engine closed");
         if(current!=null) current.cancel();
         Job job=new Job(); job.language=lang;current=job;
-        worker.execute(()->record(job,lang,autoLanguage,punctuation,paragraph,silenceSeconds,listener));
+        worker.execute(()->record(job,lang,autoLanguage,mixed,punctuation,paragraph,silenceSeconds,listener));
         return job;
     }
     void close() {
@@ -65,11 +66,23 @@ final class VoiceEngine {
         if(!part.renameTo(file)) {part.delete();throw new IOException("Cannot install model");}
         return file;
     }
-    private void ensureModel() throws IOException {
-        if(model!=0) return;
-        File asr=unpack("en-fa.tzf.gz","en-fa.tzf");
+    private boolean ensureModel(String language,boolean mixed) throws IOException {
+        String kind=VoiceModelPolicy.model(language,mixed);
+        if(model!=0&&loadedKind.equals(kind))return true;
+        if(model!=0){NativeAsr.freeModel(model);model=0;}
+        paragraphLoaded=false;loadedKind="";
         File vad=unpack("silero_vad.onnx.gz","silero_vad.onnx");
-        model=NativeAsr.load(asr.getAbsolutePath(),vad.getAbsolutePath(),2);
+        try{
+            File asr=kind.equals(VoiceModelPolicy.MIXED)?unpack("fa-v2.tzf.gz","fa-v2-c2e03f26.tzf"):
+                kind.equals(VoiceModelPolicy.SPANISH)?VoiceModels.spanish(context):unpack("en-fa.tzf.gz","en-fa.tzf");
+            if(!asr.isFile())throw new IOException("مدل زبان را از تنظیمات دانلود کنید");
+            model=NativeAsr.load(asr.getAbsolutePath(),vad.getAbsolutePath(),2);
+            if(model==0)throw new IOException("مدل آماده نشد");
+            loadedKind=kind;return true;
+        }catch(IOException|RuntimeException optionalFailure){
+            if(!kind.equals(VoiceModelPolicy.MIXED))throw optionalFailure;
+            ensureModel(language,false);return false;
+        }
     }
     private boolean configureParagraph(boolean enabled){
         if(enabled==paragraphLoaded)return true;
@@ -98,26 +111,27 @@ final class VoiceEngine {
         }catch(org.json.JSONException e){throw new IllegalStateException(e);}
         finally{if(s!=0)NativeAsr.freeSession(s);java.util.Arrays.fill(data,(short)0);}
     }
-    private void record(Job job,String lang,boolean autoLanguage,boolean punctuation,boolean paragraph,int silenceSeconds,Listener listener) {
+    private void record(Job job,String lang,boolean autoLanguage,boolean mixed,boolean punctuation,boolean paragraph,int silenceSeconds,Listener listener) {
         AudioRecord audio=null;
         long session=0;
         try {
             if(job.stop) {post(job,()->listener.result(""));return;}
             post(job,()->listener.state("آماده‌سازی مدل آفلاین…"));
-            ensureModel();
+            if(!ensureModel(lang,mixed))post(job,()->listener.state("مدل ترکیبی در دسترس نیست؛ مدل قبلی فعال است"));
             if(job.stop) {post(job,()->listener.result(""));return;}
-            boolean detect=autoLanguage&&ensureLid();
+            boolean detectionReady=VoiceModelPolicy.detect(autoLanguage,mixed,"fa")&&ensureLid();
+            boolean detect=detectionReady&&!"es".equals(lang);
             // Full-text paragraphing is useful for a continuous single-language session;
             // avoid re-running it on every short language-identification phrase.
             if(!configureParagraph(paragraph&&!detect))post(job,()->listener.state("پاراگراف‌بندی در دسترس نیست؛ دیکته ادامه دارد"));
             SilenceStop silence=new SilenceStop(silenceSeconds);
             // Always run streaming ASR, even with automatic language detection.
             session=NativeAsr.start(model,lang);
-            if(autoLanguage&&!detect)post(job,()->listener.state("مدل تشخیص زبان در دسترس نیست؛ زبان انتخابی فعال است"));
+            if(autoLanguage&&!mixed&&!"es".equals(lang)&&!detect)post(job,()->listener.state("مدل تشخیص زبان در دسترس نیست؛ زبان انتخابی فعال است"));
             int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
             if(min<=0) throw new IOException("میکروفون ۱۶ کیلوهرتز در دسترس نیست");
             audio=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
-                    AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min*2,detect?16000*2*8:12800));
+                    AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min*2,16000*2*8));
             if(audio.getState()!=AudioRecord.STATE_INITIALIZED) throw new IOException("میکروفون آماده نشد");
             audio.startRecording();
             if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING) throw new IOException("امکان ضبط صدا وجود ندارد");
@@ -140,7 +154,12 @@ final class VoiceEngine {
                     // The manual FA/EN toggle takes effect immediately, including in auto mode.
                     transcript.apply(NativeAsr.finish(session));completed=DictationText.join(completed,transcript.finalText());
                     if(detect)java.util.Arrays.fill(segments.take(),(short)0);
-                    NativeAsr.freeSession(session);session=0;session=NativeAsr.start(model,requested);
+                    NativeAsr.freeSession(session);session=0;
+                    if(!ensureModel(requested,mixed))post(job,()->listener.state("مدل ترکیبی در دسترس نیست؛ مدل قبلی فعال است"));
+                    detect=detectionReady&&!"es".equals(requested);
+                    segments=detect?new SpeechSegments():null;
+                    configureParagraph(paragraph&&!detect);
+                    session=NativeAsr.start(model,requested);
                     activeLanguage=requested;lastRequested=requested;transcript=new Transcript(activeLanguage,punctuation);
                 }
                 transcript.apply(NativeAsr.push(session,samples,count));
