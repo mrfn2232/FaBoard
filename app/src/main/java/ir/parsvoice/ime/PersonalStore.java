@@ -80,7 +80,7 @@ final class PersonalStore {
         LearningModel next=LearningModel.decode(counts);EmailMemory nextEmails=EmailMemory.decode(mail);ShortcutBook nextBook=new ShortcutBook();
         JSONArray a=o.getJSONArray("shortcuts");if(a.length()>300)throw new JSONException("Too many shortcuts");
         for(int i=0;i<a.length();i++){JSONObject e=a.getJSONObject(i);String k=e.getString("key"),v=e.getString("phrase");if(!ShortcutBook.valid(k,v))throw new JSONException("Invalid shortcut");nextBook.restore(k,v);}
-        String voice=o.optString("voice_words",null);if(voice!=null&&voice.length()>40000)throw new JSONException("Invalid voice words");
+        String voice=o.optString("voice_words",null);if(voice!=null&&voice.length()>150000)throw new JSONException("Invalid voice words");
         if(!prefs.edit().putString("voice_words",VoiceWords.decode(voice).encode()).putString("counts",next.encode()).putString("emails",nextEmails.encode()).putString("shortcuts",a.toString()).commit())throw new JSONException("Write failed");
         learning=next;emails=nextEmails;shortcuts=nextBook;changed=false;handler.removeCallbacks(saveTask);
     }
