@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.5
+- Bundle the pinned upstream TinyASR Persian v2 model for embedded English words; retain the previous bilingual model as an option.
+- Download and manage the Spanish voice model separately, validate the exact upstream Git blob, and switch FA/EN/ES independently of keyboard layout.
+- Preserve offline streaming and personal learning; advanced Persian mode replaces phrase-level automatic language detection while enabled.
+
 ## 2.1.4
 - Browse, search and selectively remove learned words, two/three-word contexts, corrections and saved email addresses without clearing the entire dictionary.
 - Optional automatic dictation stop after 5, 8, 15 or 30 seconds of quiet; manual remains default.

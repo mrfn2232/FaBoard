@@ -12,7 +12,7 @@ public final class SettingsActivity extends Activity {
     private KeyboardPrefs.Palette p;
     private LinearLayout page;
     private static final int EXPORT=81,IMPORT=82;
-    private static final String[] BOOLS={"learn","email_suggest","english","emoji_row","number_row","compact_layout","word_delete","clipboard_history","voice_auto_language","voice_punctuation","voice_paragraph","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"};
+    private static final String[] BOOLS={"learn","email_suggest","english","emoji_row","number_row","compact_layout","word_delete","clipboard_history","voice_auto_language","voice_mixed","voice_spanish","voice_punctuation","voice_paragraph","last_number_pad","pad_persian_digits","key_hint","glide","trail","suggest","autocorrect","double_space","auto_caps","haptic","sound","pause_media"};
     private static final String[] STRINGS={"theme","color","side"};
     private static final String[] INTS={"key_height","key_font","width","voice_silence_seconds"};
     private void backupPicker(boolean restore){
@@ -126,7 +126,8 @@ public final class SettingsActivity extends Activity {
         toggle("لرزش هنگام لمس کلید","haptic",true);
         toggle("صدای کلید","sound",false);
         toggle("مکث پخش صدا هنگام دیکته","pause_media",true);
-        toggle("تشخیص خودکار فارسی/انگلیسی با تایپ زنده (آزمایشی)","voice_auto_language",false);
+        Ui.add(page,Ui.button(this,"زبان‌های تایپ صوتی · فارسی ترکیبی و اسپانیایی",p.accent,p.accentText,()->startActivity(new android.content.Intent(this,VoiceModelsActivity.class))),52,10);
+        toggle("تشخیص خودکار فارسی/انگلیسی با مدل قدیمی (فارسی ترکیبی خاموش)","voice_auto_language",false);
         toggle("نشانه‌گذاری خودکار هنگام پایان جمله در دیکته","voice_punctuation",true);
         toggle("پاراگراف‌بندی متن طولانی در دیکتهٔ تک‌زبانه (آفلاین، آزمایشی)","voice_paragraph",false);
         int[] times={0,5,8,15,30};String[] silenceLabels={"دستی (غیرفعال)","۵ ثانیه","۸ ثانیه","۱۵ ثانیه","۳۰ ثانیه"};
@@ -145,7 +146,7 @@ public final class SettingsActivity extends Activity {
         }),48,18);
         Ui.add(page,Ui.text(this,"یادگیری واژه‌ها، ارتباط آن‌ها و اصلاح‌های انتخابی فقط روی گوشی انجام می‌شود. در فیلدهای خصوصی غیرفعال است. می‌توانی آن را خاموش و داده‌ها را در دیکشنری شخصی پاک کنی.",13,p.muted,false),-2,14);
         Ui.add(page,Ui.button(this,"به‌روزرسانی برنامه",p.accent,p.accentText,()->startActivity(new android.content.Intent(this,UpdateActivity.class))),48,16);
-        Ui.add(page,Ui.text(this,"نسخه "+UpdateManager.version(this)+" · پردازش آفلاین؛ اینترنت فقط برای به‌روزرسانی",12,p.muted,false),-2,18);
+        Ui.add(page,Ui.text(this,"نسخه "+UpdateManager.version(this)+" · پردازش آفلاین؛ اینترنت فقط برای به‌روزرسانی و دانلود مدل",12,p.muted,false),-2,18);
     }
     private String silenceLabel(int[] times,String[] labels){int current=prefs.getInt("voice_silence_seconds",0);for(int i=0;i<times.length;i++)if(times[i]==current)return labels[i];return labels[0];}
     private void addChoice(LinearLayout row,String label,String value){

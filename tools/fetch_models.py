@@ -32,3 +32,40 @@ for name, checksum in MODELS.items():
     finally:
         temp.unlink(missing_ok=True)
 
+
+# Persian v2 supports embedded English words. Validate the exact pinned Git blob
+# from upstream, not a mutable release or mirror. Retain the previous EN/FA asset.
+from hashlib import sha1
+from gzip import open as gzip_open
+COMMIT = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+def pinned_blob(source_name, destination, size, expected):
+    def valid(path):
+        if not path.is_file() or path.stat().st_size != size:
+            return False
+        h = sha1(f"blob {size}\0".encode("ascii"))
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(65536), b""):
+                h.update(chunk)
+        return h.hexdigest() == expected
+    if valid(destination):
+        print(f"{destination.name}: already verified")
+        return
+    temp = destination.with_suffix(destination.suffix + ".part")
+    try:
+        with urlopen(f"https://raw.githubusercontent.com/dkaraush/tinyasr/{COMMIT}/models/{source_name}", timeout=120) as response, temp.open("wb") as out:
+            copyfileobj(response, out)
+        if not valid(temp):
+            raise ValueError(f"Pinned Git blob verification failed for {source_name}")
+        with gzip_open(temp, "rb") as model:
+            if model.read(3) != b"TZF":
+                raise ValueError("Invalid TZF model")
+        temp.replace(destination)
+        print(f"{destination.name}: downloaded and verified; SHA-256 {sha256(destination.read_bytes()).hexdigest()}")
+    finally:
+        temp.unlink(missing_ok=True)
+
+pinned_blob("fa.tzf.gz", ROOT / "fa-v2.tzf.gz", 35815700, "548616f1c77cf1bc24e23b851b1d4f83310f2871")
+# Verify the optional Spanish download without bundling it in the APK or source.
+from tempfile import TemporaryDirectory
+with TemporaryDirectory() as directory:
+    pinned_blob("en-es-it-pt.tzf.gz", Path(directory) / "es-check.tzf.gz", 32201841, "fa7fd4dd5521159511303a93b307cef17dfbd7b7")
