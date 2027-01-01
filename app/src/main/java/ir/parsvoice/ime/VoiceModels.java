@@ -20,7 +20,8 @@ final class VoiceModels {
         if(dir.getUsableSpace()<SIZE+ModelArchive.MAX_UNPACKED)throw new IOException("فضای آزاد کافی نیست");
         File gz=new File(dir,"spanish-download.gz.part"),out=new File(dir,"spanish-model.tzf.part");
         String[] urls={"https://raw.githubusercontent.com/dkaraush/tinyasr/"+COMMIT+"/models/"+FILE,
-            "https://media.githubusercontent.com/media/dkaraush/tinyasr/"+COMMIT+"/models/"+FILE};
+            "https://media.githubusercontent.com/media/dkaraush/tinyasr/"+COMMIT+"/models/"+FILE,
+            "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/"+FILE};
         IOException last=null;
         for(String url:urls){
             HttpsURLConnection conn=null;
