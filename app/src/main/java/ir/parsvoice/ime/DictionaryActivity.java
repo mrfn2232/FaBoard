@@ -26,13 +26,44 @@ public final class DictionaryActivity extends Activity {
         EditText e=new EditText(this);e.setTextColor(p.ink);e.setHintTextColor(p.muted);e.setTextSize(16);e.setHint(placeholder);e.setPadding(Ui.dp(this,12),Ui.dp(this,10),Ui.dp(this,12),Ui.dp(this,10));e.setBackground(Ui.bg(p.key,10,this));e.setGravity(Gravity.TOP|Gravity.RIGHT);
         e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS|(multi?InputType.TYPE_TEXT_FLAG_MULTI_LINE:0));
         e.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|(multi?EditorInfo.IME_FLAG_NO_ENTER_ACTION:EditorInfo.IME_ACTION_NEXT));e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});e.setSingleLine(!multi);
+        e.setOnFocusChangeListener((v,focused)->{if(focused)v.post(()->revealInput(e));});
         return e;
+    }
+    private void revealFocusedInput(ScrollView scroll){
+        View focus=scroll.findFocus();if(focus instanceof EditText)revealInput((EditText)focus);
+    }
+    private void revealInput(EditText e){
+        if(!e.isFocused()||!e.isAttachedToWindow())return;
+        android.text.Layout layout=e.getLayout();
+        if(layout==null){e.requestRectangleOnScreen(new android.graphics.Rect(0,0,e.getWidth(),Math.min(e.getHeight(),Ui.dp(this,60))),true);return;}
+        int caret=Math.max(0,Math.min(e.length(),e.getSelectionEnd()));
+        int line=layout.getLineForOffset(caret);
+        int y=e.getTotalPaddingTop()+layout.getLineTop(line)-e.getScrollY();
+        int bottom=e.getTotalPaddingTop()+layout.getLineBottom(line)-e.getScrollY();
+        int top=Math.max(0,Math.min(e.getHeight()-1,y-Ui.dp(this,10)));
+        int end=Math.max(top+1,Math.min(e.getHeight(),bottom+Ui.dp(this,12)));
+        e.requestRectangleOnScreen(new android.graphics.Rect(0,top,e.getWidth(),end),true);
     }
     private void render(){
         p=KeyboardPrefs.palette(this);ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(p.canvas);scroll.setFillViewport(true);
         page=Ui.column(this);page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);int pad=Ui.dp(this,17);page.setPadding(pad,pad,pad,pad);scroll.addView(page);setContentView(scroll);
-        if(android.os.Build.VERSION.SDK_INT>=35)scroll.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets b=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(b.left,b.top,b.right,b.bottom);return insets;});
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if(android.os.Build.VERSION.SDK_INT>=35){
+            // Target SDK 35 enforces edge-to-edge. Resize the visible scrolling area for the IME,
+            // not just for system bars; otherwise the learning field sits behind the keyboard.
+            getWindow().setDecorFitsSystemWindows(false);
+            scroll.setClipToPadding(true);
+            scroll.setOnApplyWindowInsetsListener((v,insets)->{
+                android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                android.graphics.Insets ime=insets.getInsets(WindowInsets.Type.ime());
+                int bottom=Math.max(bars.bottom,ime.bottom);
+                boolean changed=v.getPaddingBottom()!=bottom;
+                v.setPadding(bars.left,bars.top,bars.right,bottom);
+                if(changed&&insets.isVisible(WindowInsets.Type.ime()))scroll.post(()->revealFocusedInput(scroll));
+                return insets;
+            });
+            scroll.requestApplyInsets();
+        }
         Ui.add(page,Ui.button(this,"← بازگشت",p.action,p.ink,this::finish),43,0);
         Ui.add(page,Ui.text(this,"دیکشنری شخصی FaBoard",24,p.ink,true),-2,16);
         Ui.add(page,Ui.text(this,"با تایپ میان‌بر، عبارت کامل در پیشنهادها دیده می‌شود. برای یک میان‌بر می‌توانی چند عبارت ثبت کنی. درج عبارت فقط با لمس پیشنهاد انجام می‌شود.",14,p.muted,false),-2,7);

@@ -227,6 +227,10 @@ final class GestureBoard extends FrameLayout {
             int count=WordDeletion.dragCount(x-startX,y-startY,unit);
             clear();if(count>0){listener.feedback(original);listener.deleteWords(count);}return;
         }
+        // Some devices coalesce fast swipes into DOWN/UP with no intermediate MOVE.
+        // Recognize a distinct final letter without stealing ordinary same-key taps.
+        if(!rollover&&!longDone&&!sweeping&&!spaceDrag&&original.key.letter&&last!=null&&last.key.letter&&listener.glideEnabled()
+                &&FastTouch.glideRelease(x-startX,y-startY,unit,original!=last))sweeping=true;
         boolean didGlide=sweeping&&!longDone,doTap=!spaceDrag&&!longDone;
         if(didGlide)point(x,y);
         String literal=hit.toString();List<Lexicon.Pt> route=didGlide?new ArrayList<>(points):Collections.emptyList();
