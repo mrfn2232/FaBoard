@@ -4,7 +4,7 @@
 - Fit whole emoji glyphs and never clip the last toolbar key; show more via the always-visible menu.
 - Enlarge Enter and its adjacent key, reduce Space; center keypad zero below eight.
 - Tap clipboard to paste immediately, hold for the existing tools.
-- Coalesce stale prediction jobs and reuse one editor text snapshot; shorten suggestion debounce.
+- Coalesce stale prediction jobs and reuse one editor text snapshot; shorten suggestion debounce; avoid reconstructing voice controls on every partial transcription.
 
 ## 2.1.1
 - Preserve live streaming dictation when automatic language detection is enabled; re-decode only if the detected language differs, and keep the live phrase when replay is empty.

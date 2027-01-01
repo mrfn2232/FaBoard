@@ -966,7 +966,10 @@ public final class VoiceKeyboard extends InputMethodService implements GestureBo
     @Override public void onStartInputView(EditorInfo info,boolean restarting){super.onStartInputView(info,restarting);password=isPassword(info);if(outer!=null)rebuild();autoCaps();}
     @Override public void onUpdateSelection(int oldStart,int oldEnd,int newStart,int newEnd,int candidatesStart,int candidatesEnd){
         super.onUpdateSelection(oldStart,oldEnd,newStart,newEnd,candidatesStart,candidatesEnd);
-        lastSelStart=newStart;lastSelEnd=newEnd;if(newStart==0&&newEnd==0&&oldStart>0)emailSelectionChanged();scheduleRefresh();
+        lastSelStart=newStart;lastSelEnd=newEnd;
+        // Streaming speech already updates its status; do not rebuild controls for each partial insertion.
+        if(recording||finishing)return;
+        if(newStart==0&&newEnd==0&&oldStart>0)emailSelectionChanged();scheduleRefresh();
     }
     @Override public void onFinishInputView(boolean finishingInput){clearFind();finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInputView(finishingInput);}
     @Override public void onFinishInput(){clearFind();finishEmail(getCurrentInputConnection());flushManualTail();cancelRecording();clearPending();typedRevision++;main.removeCallbacks(refresh);if(personal!=null)personal.flush();super.onFinishInput();}
