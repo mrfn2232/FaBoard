@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.7
+- Expand local exact voice spellings with curated technical, IT, civil engineering, office and daily English aliases; retain Persian ordinary words.
+- Support exact multiword aliases across spaces and ZWNJ, and search the spelling list in Persian or English.
+- Upgrade the saved dictionary format without restoring removed old entries or overriding user custom spellings. No new speech model.
+
 ## 2.1.6
 - Keep Persian v2 bundled; make legacy English/Persian and Spanish downloadable and removable, retaining existing extracted model files.
 - Remove optional paragraph formatting and cached paragraph model.
