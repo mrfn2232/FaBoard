@@ -30,14 +30,15 @@ final class VoiceEngine {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private long model,lid;
+    private boolean paragraphLoaded;
     private Job current;
     private volatile boolean closed;
     VoiceEngine(Context context) { this.context=context.getApplicationContext(); }
-    Job start(String lang,boolean autoLanguage,boolean punctuation, Listener listener) {
+    Job start(String lang,boolean autoLanguage,boolean punctuation,boolean paragraph,int silenceSeconds, Listener listener) {
         if(closed) throw new IllegalStateException("Engine closed");
         if(current!=null) current.cancel();
         Job job=new Job(); job.language=lang;current=job;
-        worker.execute(()->record(job,lang,autoLanguage,punctuation,listener));
+        worker.execute(()->record(job,lang,autoLanguage,punctuation,paragraph,silenceSeconds,listener));
         return job;
     }
     void close() {
@@ -70,6 +71,15 @@ final class VoiceEngine {
         File vad=unpack("silero_vad.onnx.gz","silero_vad.onnx");
         model=NativeAsr.load(asr.getAbsolutePath(),vad.getAbsolutePath(),2);
     }
+    private boolean configureParagraph(boolean enabled){
+        if(enabled==paragraphLoaded)return true;
+        try{
+            File file=enabled?unpack("tinypar.tpar.gz","tinypar-v5.tpar"):null;
+            boolean ok=NativeAsr.setParagraphModel(model,file==null?null:file.getAbsolutePath());
+            if(ok)paragraphLoaded=enabled;
+            return ok;
+        }catch(Exception|LinkageError e){return false;}
+    }
     private boolean ensureLid(){
         if(lid!=0)return true;
         try{
@@ -88,7 +98,7 @@ final class VoiceEngine {
         }catch(org.json.JSONException e){throw new IllegalStateException(e);}
         finally{if(s!=0)NativeAsr.freeSession(s);java.util.Arrays.fill(data,(short)0);}
     }
-    private void record(Job job,String lang,boolean autoLanguage,boolean punctuation,Listener listener) {
+    private void record(Job job,String lang,boolean autoLanguage,boolean punctuation,boolean paragraph,int silenceSeconds,Listener listener) {
         AudioRecord audio=null;
         long session=0;
         try {
@@ -97,6 +107,10 @@ final class VoiceEngine {
             ensureModel();
             if(job.stop) {post(job,()->listener.result(""));return;}
             boolean detect=autoLanguage&&ensureLid();
+            // Full-text paragraphing is useful for a continuous single-language session;
+            // avoid re-running it on every short language-identification phrase.
+            if(!configureParagraph(paragraph&&!detect))post(job,()->listener.state("پاراگراف‌بندی در دسترس نیست؛ دیکته ادامه دارد"));
+            SilenceStop silence=new SilenceStop(silenceSeconds);
             // Always run streaming ASR, even with automatic language detection.
             session=NativeAsr.start(model,lang);
             if(autoLanguage&&!detect)post(job,()->listener.state("مدل تشخیص زبان در دسترس نیست؛ زبان انتخابی فعال است"));
@@ -134,6 +148,7 @@ final class VoiceEngine {
                 final String live=DictationText.join(completed,transcript.preview());
                 // Show partial words immediately; language classification must never gate this update.
                 post(job,()->listener.preview(live,seconds,level));
+                boolean autoStop=silence.observe(samples,count);
                 if(detect&&segments.append(samples,count)){
                     short[] phrase=segments.take();
                     transcript.apply(NativeAsr.finish(session));
@@ -154,6 +169,7 @@ final class VoiceEngine {
                     activeLanguage=next;session=NativeAsr.start(model,activeLanguage);
                     transcript=new Transcript(activeLanguage,punctuation);
                 }
+                if(autoStop){job.finish();break;}
             }
             audio.stop(); audio.release(); audio=null;
             post(job,listener::captureStopped);

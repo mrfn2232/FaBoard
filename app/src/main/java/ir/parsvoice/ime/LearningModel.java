@@ -122,12 +122,53 @@ final class LearningModel {
         double score=examples>=2?Math.min(.45,.06*evidence):0;touchCache.put(cacheKey,score);trim(touchCache,256);return score;
     }
     synchronized boolean forgetWord(String word){
-        String w=key(word);if(w.isEmpty())return false;
-        boolean changed=words.remove(w)!=null;
-        changed|=fixes.entrySet().removeIf(e->e.getKey().equals(w)||key(e.getValue().display).equals(w));
-        changed|=pairs.keySet().removeIf(k->Arrays.asList(k.split("\t")).contains(w));
-        changed|=triples.keySet().removeIf(k->Arrays.asList(k.split("\t")).contains(w));
+        String w=key(word);return !w.isEmpty()&&forgetWords(Collections.singleton(w));
+    }
+    private boolean forgetWords(Set<String> keys){
+        boolean changed=words.keySet().removeAll(keys);
+        changed|=fixes.entrySet().removeIf(e->keys.contains(e.getKey())||keys.contains(key(e.getValue().display)));
+        changed|=pairs.keySet().removeIf(k->containsComponent(k,keys));
+        changed|=triples.keySet().removeIf(k->containsComponent(k,keys));
         if(changed)touchCache.clear();return changed;
+    }
+    private static boolean containsComponent(String row,Set<String> keys){
+        for(String component:row.split("\t"))if(keys.contains(component))return true;
+        return false;
+    }
+    synchronized List<LearnedEntry> entries(int category){
+        ArrayList<LearnedEntry> result=new ArrayList<>();
+        if(category==LearnedEntry.WORD)for(Map.Entry<String,Stat> e:words.entrySet())
+            result.add(new LearnedEntry(e.getKey(),e.getValue().display,"",e.getValue().count));
+        else if(category==LearnedEntry.CONTEXT){
+            for(Map.Entry<String,Integer> e:pairs.entrySet())result.add(new LearnedEntry("b:"+e.getKey(),contextDisplay(e.getKey()),"دو واژه",e.getValue()));
+            for(Map.Entry<String,Integer> e:triples.entrySet())result.add(new LearnedEntry("t:"+e.getKey(),contextDisplay(e.getKey()),"سه واژه",e.getValue()));
+        }else if(category==LearnedEntry.CORRECTION)for(Map.Entry<String,Stat> e:fixes.entrySet()){
+            String chosen=e.getValue().display,typed=e.getKey();
+            result.add(new LearnedEntry(typed,typed,key(chosen).equals(typed)?"حفظ واژهٔ اصلی":"اصلاح به: "+chosen,e.getValue().count));
+        }
+        return result;
+    }
+    private String contextDisplay(String k){
+        ArrayList<String> display=new ArrayList<>();
+        for(String part:k.split("\t")){Stat s=words.get(part);display.add(s==null?part:s.display);}
+        return String.join(" ",display);
+    }
+    synchronized int deleteEntries(int category,Set<String> ids){
+        if(ids.isEmpty())return 0;
+        int n=0;
+        if(category==LearnedEntry.WORD){
+            Set<String> existing=new HashSet<>();for(String id:ids)if(words.containsKey(id))existing.add(id);
+            n=existing.size();if(n>0)forgetWords(existing);
+        }else if(category==LearnedEntry.CONTEXT){
+            for(String id:ids){
+                if(id.startsWith("b:")&&pairs.remove(id.substring(2))!=null)n++;
+                else if(id.startsWith("t:")&&triples.remove(id.substring(2))!=null)n++;
+            }
+        }else if(category==LearnedEntry.CORRECTION){
+            for(String id:ids)if(fixes.remove(id)!=null)n++;
+            if(n>0)touchCache.clear();
+        }
+        return n;
     }
     synchronized int wordCount(){return words.size();}
     synchronized int pairCount(){return pairs.size();}

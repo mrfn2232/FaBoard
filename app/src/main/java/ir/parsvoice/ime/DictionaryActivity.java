@@ -96,6 +96,7 @@ public final class DictionaryActivity extends Activity {
         }),46,8);
         Ui.add(page,Ui.text(this,"یادگیری از نوشته‌های قبلی",18,p.ink,true),-2,24);
         stats=Ui.text(this,"",14,p.muted,false);Ui.add(page,stats,-2,6);refreshStats();
+        Ui.add(page,Ui.button(this,"مدیریت یادگیری‌ها",p.accent,p.accentText,()->{hideKeyboard();startActivity(new android.content.Intent(this,LearningActivity.class));}),46,8);
         Ui.add(page,Ui.text(this,"متن‌های دلخواه را اینجا بچسبان. از آن‌ها فقط فراوانی کلمات و ارتباط دو یا سه کلمه‌ای یاد گرفته می‌شود؛ متن کامل ذخیره نمی‌شود. اطلاعات حساس وارد نکن.",14,p.muted,false),-2,8);
         importBox=input("چند جمله یا نوشتهٔ قبلی…",60000,true);Ui.add(page,importBox,125,7);
         Ui.add(page,Ui.button(this,"یادگیری از متن واردشده",p.accent,p.accentText,()->{
@@ -104,9 +105,10 @@ public final class DictionaryActivity extends Activity {
                 int n=data.learnText(text);importBox.setText("");hideKeyboard();refreshStats();Toast.makeText(this,n+" واژه پردازش شد",Toast.LENGTH_SHORT).show();
             }).setNegativeButton("لغو",null).show();
         }),48,7);
-        Ui.add(page,Ui.button(this,"پاک کردن همهٔ واژه‌ها، ارتباط‌ها و اصلاح‌های یادگرفته‌شده",p.action,p.error,()->new AlertDialog.Builder(this).setMessage("آمار واژه‌ها، ارتباط‌ها و اصلاح‌های آموخته‌شده پاک می‌شود؛ میان‌برهای شخصی باقی می‌مانند.").setPositiveButton("پاک کردن",(d,w)->{data.clearLearning();refreshStats();}).setNegativeButton("لغو",null).show()),48,16);
+        Ui.add(page,Ui.button(this,"پاک کردن همهٔ یادگیری‌ها و ایمیل‌ها",p.action,p.error,()->new AlertDialog.Builder(this).setMessage("آمار واژه‌ها، ارتباط‌ها، اصلاح‌ها و ایمیل‌های آموخته‌شده پاک می‌شود؛ میان‌برهای شخصی باقی می‌مانند.").setPositiveButton("پاک کردن",(d,w)->{data.clearLearning();refreshStats();}).setNegativeButton("لغو",null).show()),48,16);
         page.setFocusableInTouchMode(true);page.requestFocus();
     }
-    private void refreshStats(){if(stats!=null)stats.setText(data.wordCount()+" واژهٔ شخصی · "+data.contextCount()+" ارتباط · "+data.correctionsCount()+" اصلاح شخصی");}
+    @Override protected void onResume(){super.onResume();refreshStats();}
+    private void refreshStats(){if(stats!=null)stats.setText(data.wordCount()+" واژهٔ شخصی · "+data.contextCount()+" ارتباط · "+data.correctionsCount()+" اصلاح شخصی · "+data.emailCount()+" ایمیل");}
     private void hideKeyboard(){android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);View v=getCurrentFocus();if(imm!=null&&v!=null)imm.hideSoftInputFromWindow(v.getWindowToken(),0);}
 }

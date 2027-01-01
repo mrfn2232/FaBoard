@@ -39,6 +39,9 @@ final class EmailMemory {
         for(int i=all.size()-1;i>=0&&out.size()<3;i--){String address=all.get(i);if(address.toLowerCase(Locale.ROOT).startsWith(normalized)&&!address.equals(prefix))out.add(address);}
         return out;
     }
+    List<LearnedEntry> entries(){ArrayList<LearnedEntry> out=new ArrayList<>();for(String address:addresses)out.add(new LearnedEntry(address,address,"",0));return out;}
+    int deleteEntries(Set<String> ids){int before=addresses.size();addresses.removeAll(ids);return before-addresses.size();}
+    int size(){return addresses.size();}
     String encode(){return String.join("\n",addresses);}
     static EmailMemory decode(String text){EmailMemory memory=new EmailMemory();for(String value:text.split("\n"))memory.remember(value);return memory;}
     void clear(){addresses.clear();}

@@ -41,6 +41,17 @@ JNIEXPORT jlong JNICALL Java_ir_parsvoice_ime_NativeAsr_load(JNIEnv *env, jclass
     tinyasr_set_threads(m,(uint32_t)threads);
     return (jlong)(intptr_t)m;
 }
+JNIEXPORT jboolean JNICALL Java_ir_parsvoice_ime_NativeAsr_setParagraphModel(JNIEnv *env,jclass cls,jlong handle,jstring path) {
+    (void)cls;
+    if(!handle)return JNI_FALSE;
+    char err[512]={0};
+    tinyasr_models *model=(tinyasr_models*)(intptr_t)handle;
+    if(!path)return tinyasr_set_para(model,NULL,0,err,sizeof(err))?JNI_TRUE:JNI_FALSE;
+    const char *p=(*env)->GetStringUTFChars(env,path,NULL);if(!p)return JNI_FALSE;
+    int ok=tinyasr_set_para_file(model,p,err,sizeof(err));
+    (*env)->ReleaseStringUTFChars(env,path,p);
+    return ok?JNI_TRUE:JNI_FALSE;
+}
 JNIEXPORT void JNICALL Java_ir_parsvoice_ime_NativeAsr_freeModel(JNIEnv *env,jclass cls,jlong handle) {
     (void)env; (void)cls; tinyasr_free((tinyasr_models*)(intptr_t)handle);
 }
