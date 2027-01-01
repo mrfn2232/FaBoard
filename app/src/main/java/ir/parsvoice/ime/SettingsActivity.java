@@ -129,13 +129,13 @@ public final class SettingsActivity extends Activity {
         toggle("تشخیص خودکار فارسی/انگلیسی با تایپ زنده (آزمایشی)","voice_auto_language",false);
         toggle("نشانه‌گذاری خودکار هنگام پایان جمله در دیکته","voice_punctuation",true);
         toggle("پاراگراف‌بندی متن طولانی در دیکتهٔ تک‌زبانه (آفلاین، آزمایشی)","voice_paragraph",false);
-        int[] times={0,5,8,15,30};String[] labels={"دستی (غیرفعال)","۵ ثانیه","۸ ثانیه","۱۵ ثانیه","۳۰ ثانیه"};
-        TextView silence=Ui.button(this,"توقف پس از سکوت: "+silenceLabel(times,labels),p.action,p.ink,()->{});
+        int[] times={0,5,8,15,30};String[] silenceLabels={"دستی (غیرفعال)","۵ ثانیه","۸ ثانیه","۱۵ ثانیه","۳۰ ثانیه"};
+        TextView silence=Ui.button(this,"توقف پس از سکوت: "+silenceLabel(times,silenceLabels),p.action,p.ink,()->{});
         silence.setOnClickListener(v->{
             int checked=0;for(int i=0;i<times.length;i++)if(times[i]==prefs.getInt("voice_silence_seconds",0))checked=i;
-            new android.app.AlertDialog.Builder(this).setTitle("توقف خودکار دیکته پس از سکوت").setSingleChoiceItems(labels,checked,(d,which)->{
+            new android.app.AlertDialog.Builder(this).setTitle("توقف خودکار دیکته پس از سکوت").setSingleChoiceItems(silenceLabels,checked,(d,which)->{
                 prefs.edit().putInt("voice_silence_seconds",times[which]).apply();
-                silence.setText("توقف پس از سکوت: "+labels[which]);d.dismiss();
+                silence.setText("توقف پس از سکوت: "+silenceLabels[which]);d.dismiss();
             }).setNegativeButton("لغو",null).show();
         });Ui.add(page,silence,46,5);
         toggle("تاریخچهٔ موقت کلیپ‌بورد (تا ۱۵ دقیقه؛ هنگام فعال بودن کیبورد)","clipboard_history",false);
